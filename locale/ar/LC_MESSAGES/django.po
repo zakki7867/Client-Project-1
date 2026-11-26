@@ -1896,3 +1896,153 @@ msgstr "تقارير"
 
 msgid "vs last mo"
 msgstr "عن الشهر الماضي"
+
+msgid "Email Address"
+msgstr "البريد الإلكتروني"
+
+msgid "Welcome back"
+msgstr "أهلاً بعودتك"
+
+msgid "Sign in with your email address and password"
+msgstr "سجّل الدخول باستخدام البريد الإلكتروني وكلمة المرور"
+
+msgid "Enterprise Footwear Management"
+msgstr "نظام إدارة أعمال الأحذية المؤسسي"
+
+msgid "Remember me"
+msgstr "تذكرني"
+
+msgid "Forgot password?"
+msgstr "هل نسيت كلمة المرور؟"
+
+msgid "New to MARINA SHOES?"
+msgstr "مستخدم جديد في MARINA SHOES؟"
+
+msgid "Create an account"
+msgstr "إنشاء حساب جديد"
+
+msgid "Create Account"
+msgstr "إنشاء الحساب"
+
+msgid "Create your account"
+msgstr "إنشاء حسابك"
+
+msgid "Register for access to store operations"
+msgstr "سجّل للحصول على صلاحية الوصول لعمليات المتجر"
+
+msgid "Confirm Password"
+msgstr "تأكيد كلمة المرور"
+
+msgid "Already have an account?"
+msgstr "لديك حساب بالفعل؟"
+
+msgid "Show"
+msgstr "إظهار"
+
+msgid "Hide"
+msgstr "إخفاء"
+
+msgid "Verification Required"
+msgstr "مطلوب تأكيد البريد الإلكتروني"
+
+msgid "Check your inbox"
+msgstr "تحقق من بريدك الإلكتروني"
+
+msgid "Verify Your Email"
+msgstr "تأكيد البريد الإلكتروني"
+
+msgid "Email Verification"
+msgstr "تأكيد البريد الإلكتروني"
+
+msgid "Resend Verification Email"
+msgstr "إعادة إرسال رابط التحقق"
+
+msgid "Verification complete"
+msgstr "تم تأكيد البريد بنجاح"
+
+msgid "Email Verified"
+msgstr "البريد موثق"
+
+msgid "Back to Sign In"
+msgstr "العودة إلى تسجيل الدخول"
+
+msgid "Forgot Password"
+msgstr "نسيت كلمة المرور"
+
+msgid "Reset your password"
+msgstr "إعادة تعيين كلمة المرور"
+
+msgid "Send Reset Link"
+msgstr "إرسال رابط إعادة التعيين"
+
+msgid "Reset Password"
+msgstr "إعادة تعيين كلمة المرور"
+
+msgid "Check your email"
+msgstr "تحقق من بريدك الإلكتروني"
+
+msgid "Set New Password"
+msgstr "تعيين كلمة مرور جديدة"
+
+msgid "Set a new password"
+msgstr "تعيين كلمة مرور جديدة"
+
+msgid "Password Reset Complete"
+msgstr "تم تحديث كلمة المرور"
+
+msgid "Password reset successful"
+msgstr "تمت إعادة تعيين كلمة المرور بنجاح"
+
+msgid "Sign In Now"
+msgstr "سجّل الدخول الآن"
+
+msgid "Super Admin"
+msgstr "مدير عام (Super Admin)"
+
+msgid "Admin"
+msgstr "مدير نظام (Admin)"
+
+msgid "Staff"
+msgstr "موظف"
+
+msgid "Assigned Modules (for Staff role)"
+msgstr "الوحدات المخصصة (لدور الموظف)"
+
+msgid "Assigned Modules"
+msgstr "الوحدات المخصصة"
+
+msgid "Verification"
+msgstr "التحقق"
+
+msgid "Verified"
+msgstr "موثق"
+
+msgid "Pending"
+msgstr "قيد الانتظار"
+
+msgid "Verification Status"
+msgstr "حالة التحقق"
+
+msgid "Email / Username"
+msgstr "البريد الإلكتروني / اسم المستخدم"
+
+msgid "Sign out of MARINA SHOES?"
+msgstr "تسجيل الخروج من MARINA SHOES؟"
+
+msgid "Weak password"
+msgstr "كلمة مرور ضعيفة"
+
+msgid "Fair password"
+msgstr "كلمة مرور مقبولة"
+
+msgid "Good password"
+msgstr "كلمة مرور جيدة"
+
+msgid "Strong password"
+msgstr "كلمة مرور قوية"
+
+msgid "Very strong password"
+msgstr "كلمة مرور قوية جداً"
+
+msgid "Use 8+ chars with upper, lower & numbers"
+msgstr "استخدم 8 أحرف على الأقل مع أحرف كبيرة وصغيرة وأرقام"

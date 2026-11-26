@@ -8,7 +8,7 @@ class StoreSettingsForm(forms.ModelForm):
         fields = [
             "store_name",
             "tagline",
-            "gstin",
+            "tax_registration_no",
             "state_code",
             "address",
             "phone",

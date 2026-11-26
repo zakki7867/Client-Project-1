@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Create Account" %} — {{ store_settings.store_name|default:"MARINA SHOES" }}{% endblock %}
+{% block content %}
+<div class="min-h-[85vh] flex items-center justify-center py-6 px-2">
+  <div class="w-full max-w-md bg-white rounded-2xl shadow-lg border border-slate-200 p-6 sm:p-8">
+    <div class="flex items-center justify-between gap-3 mb-6">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center font-bold text-lg shadow-sm">M</div>
+        <div>
+          <div class="text-sm font-bold tracking-wide text-slate-900 leading-tight">{{ store_settings.store_name|default:"MARINA SHOES" }}</div>
+          <div class="text-[11px] text-slate-500">{% trans "Enterprise Footwear Management" %}</div>
+        </div>
+      </div>
+      {% include "partials/language_switcher.html" with variant="light" %}
+    </div>
+
+    <div class="mb-6">
+      <h1 class="text-2xl font-bold text-slate-900">{% trans "Create your account" %}</h1>
+      <p class="text-sm text-slate-500 mt-1">{% trans "Register for access to store operations" %}</p>
+    </div>
+
+    {% if form.non_field_errors %}
+    <div class="mb-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-sm" role="alert">
+      {% for err in form.non_field_errors %}
+      <div>{{ err }}</div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <form method="post" class="space-y-4" novalidate data-auth-form>
+      {% csrf_token %}
+      <div>
+        <label class="block text-sm font-medium text-slate-700 mb-1" for="{{ form.full_name.id_for_label }}">{{ form.full_name.label }}</label>
+        {{ form.full_name }}
+        {% if form.full_name.errors %}
+        <p class="text-xs text-rose-600 mt-1">{{ form.full_name.errors|join:", " }}</p>
+        {% endif %}
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium text-slate-700 mb-1" for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
+        {{ form.email }}
+        {% if form.email.errors %}
+        <p class="text-xs text-rose-600 mt-1">{{ form.email.errors|join:", " }}</p>
+        {% endif %}
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium text-slate-700 mb-1" for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>
+        <div class="relative">
+          {{ form.password }}
+          <button
+            type="button"
+            data-toggle-password="{{ form.password.id_for_label }}"
+            class="absolute inset-y-0 end-0 px-3 flex items-center text-xs font-medium text-slate-500 hover:text-slate-800"
+            aria-label="{% trans 'Toggle password visibility' %}"
+          >{% trans "Show" %}</button>
+        </div>
+        <div class="mt-2" data-strength-meter="{{ form.password.id_for_label }}">
+          <div class="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+            <div class="h-full w-0 bg-slate-300 transition-all duration-200" data-strength-bar></div>
+          </div>
+          <div class="flex items-center justify-between text-[11px] text-slate-500 mt-1">
+            <span data-strength-label>{% trans "Use 8+ chars with upper, lower & numbers" %}</span>
+          </div>
+        </div>
+        {% if form.password.errors %}
+        <p class="text-xs text-rose-600 mt-1">{{ form.password.errors|join:", " }}</p>
+        {% endif %}
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium text-slate-700 mb-1" for="{{ form.confirm_password.id_for_label }}">{{ form.confirm_password.label }}</label>
+        <div class="relative">
+          {{ form.confirm_password }}
+          <button
+            type="button"
+            data-toggle-password="{{ form.confirm_password.id_for_label }}"
+            class="absolute inset-y-0 end-0 px-3 flex items-center text-xs font-medium text-slate-500 hover:text-slate-800"
+            aria-label="{% trans 'Toggle confirm password visibility' %}"
+          >{% trans "Show" %}</button>
+        </div>
+        {% if form.confirm_password.errors %}
+        <p class="text-xs text-rose-600 mt-1">{{ form.confirm_password.errors|join:", " }}</p>
+        {% endif %}
+      </div>
+
+      <div>
+        <label class="flex items-start gap-2.5 text-xs text-slate-600 cursor-pointer select-none">
+          <span class="mt-0.5">{{ form.accept_terms }}</span>
+          <span>{% trans "I agree to the MARINA SHOES Terms and Conditions and authorized internal use policies." %}</span>
+        </label>
+        {% if form.accept_terms.errors %}
+        <p class="text-xs text-rose-600 mt-1">{{ form.accept_terms.errors|join:", " }}</p>
+        {% endif %}
+      </div>
+
+      <button type="submit" data-submit-btn class="w-full py-3 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold text-sm transition flex items-center justify-center gap-2">
+        <span>{% trans "Create Account" %}</span>
+      </button>
+    </form>
+
+    <div class="mt-6 pt-5 border-t border-slate-100 text-center text-sm text-slate-600">
+      {% trans "Already have an account?" %}
+      <a href="{% url 'accounts:login' %}" class="font-semibold text-sky-600 hover:text-sky-700 hover:underline">
+        {% trans "Sign In" %}
+      </a>
+    </div>
+  </div>
+</div>
+
+{% include "accounts/partials/auth_scripts.html" %}
+{% endblock %}

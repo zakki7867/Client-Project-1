@@ -8,16 +8,22 @@
     <p class="text-sm text-slate-500">{{ store_settings.store_name|default:"MARINA SHOES" }} &middot; {% trans "Role:" %} <span class="font-semibold text-slate-700">{{ user.get_role_display }}</span></p>
   </div>
   <div class="flex flex-wrap gap-2">
-    {% if user.is_owner or user.is_manager or user.is_billing_staff %}
+    {% if user.can_access_pos %}
     <a href="{% url 'sales:pos' %}" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold">{% trans "Open POS" %}</a>
+    {% endif %}
+    {% if user.can_access_invoicing %}
     <a href="{% url 'invoicing:invoice_create' %}" class="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-sm font-semibold">{% trans "+ New Invoice" %}</a>
+    {% endif %}
+    {% if user.can_access_payments %}
     <a href="{% url 'payments:payment_list' %}" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-semibold">{% trans "+ Receive Payment" %}</a>
     {% endif %}
-    {% if user.is_owner or user.is_manager or user.is_storekeeper %}
+    {% if user.can_access_purchases %}
     <a href="{% url 'purchases:grn_create' %}" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-sm font-semibold">{% trans "Receive Goods" %}</a>
     {% endif %}
   </div>
 </div>
+
+{% if not user.is_owner and user.assigned_modules == "[]" %}{% endif %}
 
 <!-- Row 1: Revenue vs Collections & Expenses -->
 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
@@ -102,7 +108,7 @@
   <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
     <div class="flex items-center justify-between mb-4">
       <h2 class="font-bold text-slate-800">{% trans "Monthly Sales Chart" %}</h2>
-      {% if user.is_owner or user.is_manager %}
+      {% if user.can_access_reports %}
       <a href="{% url 'reports:index' %}" class="text-xs font-semibold text-sky-600 hover:underline">{% trans "All Reports" %} &rarr;</a>
       {% endif %}
     </div>

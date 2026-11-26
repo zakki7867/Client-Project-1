@@ -2,6 +2,7 @@
 
 import pytest
 from django.core.management import call_command
+from django.test import override_settings
 from django.urls import URLPattern, URLResolver, get_resolver, reverse
 
 from apps.accounts.models import User
@@ -27,7 +28,8 @@ def _collect_url_names(patterns, namespace_prefix=""):
 
 @pytest.mark.django_db
 def test_full_project_route_crawler_no_500_or_404(client, api_client):
-    call_command("seed_data")
+    with override_settings(DEBUG=True):
+        call_command("seed_data")
     owner = User.objects.get(username="owner")
     client.force_login(owner)
     api_client.force_authenticate(user=owner)

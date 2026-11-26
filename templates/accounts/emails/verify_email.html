@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Verify your email — MARINA SHOES</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#0f172a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background-color:#ffffff;border-radius:12px;border:1px solid #e2e8f0;overflow:hidden;">
+          <tr>
+            <td style="background-color:#0f172a;padding:24px 28px;color:#ffffff;">
+              <div style="font-size:18px;font-weight:bold;letter-spacing:0.5px;">MARINA SHOES</div>
+              <div style="font-size:12px;color:#94a3b8;margin-top:4px;">Enterprise Business Management Software</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px;">
+              <h1 style="margin:0 0 12px 0;font-size:20px;color:#0f172a;">Verify your email address</h1>
+              <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#334155;">
+                Hello {{ user.get_full_name|default:user.email }},<br />
+                Thank you for registering with MARINA SHOES. Please verify your email address to activate your account access.
+              </p>
+              <table role="presentation" cellspacing="0" cellpadding="0" style="margin:24px 0;">
+                <tr>
+                  <td style="background-color:#0284c7;border-radius:8px;">
+                    <a href="{{ verify_url }}" style="display:inline-block;padding:12px 24px;font-size:14px;font-weight:bold;color:#ffffff;text-decoration:none;">
+                      Verify Email Address
+                    </a>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:0 0 10px 0;font-size:12px;line-height:1.6;color:#64748b;">
+                This verification link will expire in {{ expiry_hours }} hours and can only be used once.
+              </p>
+              <p style="margin:0;font-size:12px;line-height:1.6;color:#64748b;word-break:break-all;">
+                If the button does not work, copy and paste this URL into your browser:<br />
+                <a href="{{ verify_url }}" style="color:#0284c7;">{{ verify_url }}</a>
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color:#f8fafc;padding:16px 28px;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;">
+              If you did not create this account, you can safely ignore this email.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

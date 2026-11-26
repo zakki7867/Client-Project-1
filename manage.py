@@ -6,8 +6,6 @@ import sys
 
 def main():
     """Run administrative tasks."""
-    if os.environ.get("VERCEL"):
-        os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.production")
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.local")
     try:
         from django.core.management import execute_from_command_line

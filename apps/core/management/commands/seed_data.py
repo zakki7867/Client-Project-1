@@ -1,6 +1,7 @@
 from datetime import timedelta
 from decimal import Decimal
-from django.core.management.base import BaseCommand
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
@@ -21,10 +22,12 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, *args, **options):
+        if not settings.DEBUG:
+            raise CommandError("Refusing to run seed_data when DEBUG=False.")
         store = StoreSettings.get_settings()
         store.store_name = "MARINA SHOES"
         store.tagline = "Wholesale & Retail Footwear — Kuwait"
-        store.gstin = "KW-CR-204891"
+        store.tax_registration_no = "KW-CR-204891"
         store.state_code = "KW"
         store.currency_code = "KWD"
         store.currency_symbol = "KD"
@@ -54,23 +57,28 @@ class Command(BaseCommand):
 
         users = {}
         role_specs = [
-            ("owner", User.Role.OWNER, "Owner1234!", "Marina", "Owner"),
-            ("manager", User.Role.MANAGER, "Manager1234!", "Tariq", "Manager"),
-            ("billing", User.Role.BILLING_STAFF, "Billing1234!", "Sara", "Billing"),
-            ("storekeeper", User.Role.STOREKEEPER, "Store1234!", "Hassan", "Storekeeper"),
+            ("owner", "owner@marinashoes.kw", User.Role.OWNER, "Owner1234!", "Marina", "Owner"),
+            ("manager", "manager@marinashoes.kw", User.Role.MANAGER, "Manager1234!", "Tariq", "Manager"),
+            ("billing", "billing@marinashoes.kw", User.Role.BILLING_STAFF, "Billing1234!", "Sara", "Billing"),
+            ("storekeeper", "storekeeper@marinashoes.kw", User.Role.STOREKEEPER, "Store1234!", "Hassan", "Storekeeper"),
         ]
-        for uname, role, pwd, first, last in role_specs:
+        for uname, email, role, pwd, first, last in role_specs:
             user, created = User.objects.get_or_create(
                 username=uname,
                 defaults={
+                    "email": email,
                     "role": role,
                     "first_name": first,
                     "last_name": last,
                     "assigned_location": main_loc,
+                    "email_verified": True,
                     "is_staff": role == User.Role.OWNER,
                     "is_superuser": role == User.Role.OWNER,
                 },
             )
+            if not user.email:
+                user.email = email
+                user.save(update_fields=["email"])
             if created:
                 user.set_password(pwd)
                 user.save()

@@ -5,7 +5,7 @@
 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
   <div>
     <h1 class="text-2xl font-bold text-slate-900">{% trans "Staff & Roles" %}</h1>
-    <p class="text-sm text-slate-500">{% trans "Manage shop staff accounts and access permissions" %}</p>
+    <p class="text-sm text-slate-500">{% trans "Manage users, email verification, roles, and module permissions" %}</p>
   </div>
   <a href="{% url 'accounts:user_create' %}" class="inline-flex items-center justify-center px-4 py-2.5 bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold rounded-lg">
     {% trans "+ Add Staff User" %}
@@ -16,10 +16,11 @@
   <table class="w-full text-left text-sm">
     <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
       <tr>
-        <th class="px-4 py-3 font-semibold">{% trans "Username" %}</th>
+        <th class="px-4 py-3 font-semibold">{% trans "Email / Username" %}</th>
         <th class="px-4 py-3 font-semibold">{% trans "Name" %}</th>
         <th class="px-4 py-3 font-semibold">{% trans "Role" %}</th>
-        <th class="px-4 py-3 font-semibold">{% trans "Phone" %}</th>
+        <th class="px-4 py-3 font-semibold">{% trans "Assigned Modules" %}</th>
+        <th class="px-4 py-3 font-semibold">{% trans "Verification" %}</th>
         <th class="px-4 py-3 font-semibold">{% trans "Status" %}</th>
         <th class="px-4 py-3 font-semibold text-right">{% trans "Action" %}</th>
       </tr>
@@ -27,12 +28,30 @@
     <tbody class="divide-y divide-slate-100">
       {% for u in users %}
       <tr class="hover:bg-slate-50">
-        <td class="px-4 py-3 font-medium text-slate-900">{{ u.username }}</td>
+        <td class="px-4 py-3">
+          <div class="font-medium text-slate-900">{{ u.email|default:u.username }}</div>
+          <div class="text-xs text-slate-400">@{{ u.username }}</div>
+        </td>
         <td class="px-4 py-3">{{ u.get_full_name|default:"—" }}</td>
         <td class="px-4 py-3">
           <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700">{{ u.get_role_display }}</span>
         </td>
-        <td class="px-4 py-3">{{ u.phone|default:"—" }}</td>
+        <td class="px-4 py-3 text-xs text-slate-600">
+          {% if u.is_owner %}
+          <span class="text-slate-400">{% trans "All Modules" %}</span>
+          {% elif u.assigned_modules %}
+          {{ u.assigned_modules|join:", " }}
+          {% else %}
+          <span class="text-slate-500">{% trans "Role default" %}</span>
+          {% endif %}
+        </td>
+        <td class="px-4 py-3">
+          {% if u.email_verified %}
+          <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700">{% trans "Verified" %}</span>
+          {% else %}
+          <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700">{% trans "Pending" %}</span>
+          {% endif %}
+        </td>
         <td class="px-4 py-3">
           {% if u.is_active %}
           <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700">{% trans "Active" %}</span>

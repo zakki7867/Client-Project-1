@@ -1,6 +1,7 @@
 from django.core.management import call_command
 from django.db.models import Sum, Value
 from django.db.models.functions import Coalesce
+from django.test import override_settings
 from django.urls import reverse
 import pytest
 
@@ -9,7 +10,8 @@ from apps.inventory.models import StockBalance, StockMovement
 
 @pytest.mark.django_db
 def test_seed_data_all_23_reports_exports_dashboard_and_stock_balance_consistency(client):
-    call_command("seed_data")
+    with override_settings(DEBUG=True):
+        call_command("seed_data")
 
     # Verify StockBalance matches StockMovement SUM across every variant & location
     for bal in StockBalance.objects.select_related("variant", "location").all():

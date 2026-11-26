@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Email Verification" %} — {{ store_settings.store_name|default:"MARINA SHOES" }}{% endblock %}
+{% block content %}
+<div class="min-h-[80vh] flex items-center justify-center py-6 px-2">
+  <div class="w-full max-w-md bg-white rounded-2xl shadow-lg border border-slate-200 p-6 sm:p-8">
+    <div class="flex items-center justify-between gap-3 mb-6">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center font-bold text-lg shadow-sm">M</div>
+        <span class="text-sm font-bold tracking-wide text-slate-900">{{ store_settings.store_name|default:"MARINA SHOES" }}</span>
+      </div>
+      {% include "partials/language_switcher.html" with variant="light" %}
+    </div>
+
+    {% if status == "success" %}
+      <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 mb-3">
+        {% trans "Email Verified" %}
+      </span>
+      <h1 class="text-2xl font-bold text-slate-900">{% trans "Verification complete" %}</h1>
+      <p class="text-sm text-slate-600 mt-2">
+        {% trans "Your email address has been verified successfully. You can now sign in to your MARINA SHOES account." %}
+      </p>
+      <div class="mt-6">
+        <a href="{% if user.is_authenticated %}{% url 'dashboard:home' %}{% else %}{% url 'accounts:login' %}{% endif %}" class="block w-full text-center py-3 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold text-sm transition">
+          {% if user.is_authenticated %}{% trans "Go to Dashboard" %}{% else %}{% trans "Proceed to Sign In" %}{% endif %}
+        </a>
+      </div>
+
+    {% elif status == "already_verified" %}
+      <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200 mb-3">
+        {% trans "Already Verified" %}
+      </span>
+      <h1 class="text-2xl font-bold text-slate-900">{% trans "Email already verified" %}</h1>
+      <p class="text-sm text-slate-600 mt-2">{% trans "This account is already verified and ready to use." %}</p>
+      <div class="mt-6">
+        <a href="{% url 'accounts:login' %}" class="block w-full text-center py-3 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold text-sm transition">
+          {% trans "Sign In" %}
+        </a>
+      </div>
+
+    {% elif status == "expired" %}
+      <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 mb-3">
+        {% trans "Link Expired" %}
+      </span>
+      <h1 class="text-2xl font-bold text-slate-900">{% trans "Verification link expired" %}</h1>
+      <p class="text-sm text-slate-600 mt-2">{% trans "This verification link has expired. Enter your email below to request a new link." %}</p>
+      <form method="post" action="{% url 'accounts:resend_verification' %}" class="mt-4 space-y-3" data-auth-form>
+        {% csrf_token %}
+        {{ resend_form.email }}
+        <button type="submit" data-submit-btn class="w-full py-2.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold text-sm transition">
+          {% trans "Resend Verification Email" %}
+        </button>
+      </form>
+
+    {% else %}
+      <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 mb-3">
+        {% trans "Invalid or Used Link" %}
+      </span>
+      <h1 class="text-2xl font-bold text-slate-900">{% trans "Verification link unavailable" %}</h1>
+      <p class="text-sm text-slate-600 mt-2">{% trans "This verification link is invalid or has already been used. Request a fresh link below if needed." %}</p>
+      <form method="post" action="{% url 'accounts:resend_verification' %}" class="mt-4 space-y-3" data-auth-form>
+        {% csrf_token %}
+        {{ resend_form.email }}
+        <button type="submit" data-submit-btn class="w-full py-2.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold text-sm transition">
+          {% trans "Resend Verification Email" %}
+        </button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+{% include "accounts/partials/auth_scripts.html" %}
+{% endblock %}

@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install WeasyPrint system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libcairo2 libpango-1.0-0 libpangoft2-1.0-0 libgdk-pixbuf-2.0-0 shared-mime-info
+
+      - name: Install dev and runtime dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Run Ruff lint
+        run: ruff check .
+
+      - name: Run Django checks and migration verification
+        env:
+          DEBUG: "True"
+          SECRET_KEY: "ci-only-test-secret-key-not-used-in-production-environments-000000"
+        run: |
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+
+      - name: Run pytest with 80% coverage gate
+        env:
+          DEBUG: "True"
+          SECRET_KEY: "ci-only-test-secret-key-not-used-in-production-environments-000000"
+        run: |
+          pytest --cov=apps --cov=config --cov-report=term-missing --cov-fail-under=80

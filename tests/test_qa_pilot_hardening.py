@@ -264,7 +264,7 @@ def test_ux_refinements_sidebar_dashboard_pos_and_grouped_reports(
         retail_price=Decimal("22.500"),
         reorder_level=3,
     )
-    inactive_var = ProductVariant.objects.create(
+    ProductVariant.objects.create(
         product=inactive_prod,
         size="42",
         color="Brown",
@@ -434,7 +434,7 @@ def test_bilingual_english_arabic_switching_and_rtl(db, client, owner_user):
     ar_login_html = resp_ar.content.decode()
     assert 'lang="ar" dir="rtl"' in ar_login_html
     assert "تسجيل الدخول" in ar_login_html
-    assert "اسم المستخدم" in ar_login_html
+    assert "البريد الإلكتروني" in ar_login_html
 
     # 2. Authenticated Owner views translate cleanly in Arabic (Dashboard, POS, Reports)
     client.force_login(owner_user)

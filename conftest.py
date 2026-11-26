@@ -13,22 +13,46 @@ def store_settings(db):
 
 @pytest.fixture
 def owner_user(db):
-    return User.objects.create_user(username="owner", password="Password123!", role=User.Role.OWNER)
+    return User.objects.create_user(
+        username="owner",
+        email="owner@marinashoes.kw",
+        password="Password123!",
+        role=User.Role.OWNER,
+        email_verified=True,
+    )
 
 
 @pytest.fixture
 def manager_user(db):
-    return User.objects.create_user(username="manager", password="Password123!", role=User.Role.MANAGER)
+    return User.objects.create_user(
+        username="manager",
+        email="manager@marinashoes.kw",
+        password="Password123!",
+        role=User.Role.MANAGER,
+        email_verified=True,
+    )
 
 
 @pytest.fixture
 def billing_user(db):
-    return User.objects.create_user(username="billing", password="Password123!", role=User.Role.BILLING_STAFF)
+    return User.objects.create_user(
+        username="billing",
+        email="billing@marinashoes.kw",
+        password="Password123!",
+        role=User.Role.BILLING_STAFF,
+        email_verified=True,
+    )
 
 
 @pytest.fixture
 def storekeeper_user(db):
-    return User.objects.create_user(username="storekeeper", password="Password123!", role=User.Role.STOREKEEPER)
+    return User.objects.create_user(
+        username="storekeeper",
+        email="storekeeper@marinashoes.kw",
+        password="Password123!",
+        role=User.Role.STOREKEEPER,
+        email_verified=True,
+    )
 
 
 @pytest.fixture

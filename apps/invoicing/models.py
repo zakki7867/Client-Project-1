@@ -52,7 +52,7 @@ class Invoice(TimeStampedModel):
     )
     invoice_date = models.DateField(default=timezone.localdate, db_index=True)
     due_date = models.DateField(db_index=True)
-    place_of_supply_state = models.CharField(max_length=10, default=settings.DEFAULT_STATE_CODE, verbose_name="Region / Governorate")
+    place_of_supply_state = models.CharField(max_length=10, default="KW", verbose_name="Region / Governorate")
     billing_address = models.TextField(blank=True)
     shipping_address = models.TextField(blank=True)
     status = models.CharField(max_length=15, choices=Status.choices, default=Status.DRAFT, db_index=True)
@@ -92,6 +92,44 @@ class Invoice(TimeStampedModel):
 
     def __str__(self):
         return self.invoice_number or f"DRAFT-{self.pk}"
+
+    _IMMUTABLE_ISSUED_FIELDS = (
+        "invoice_number",
+        "financial_year",
+        "customer_id",
+        "location_id",
+        "price_list",
+        "tax_mode",
+        "invoice_date",
+        "due_date",
+        "place_of_supply_state",
+        "billing_address",
+        "shipping_address",
+        "subtotal",
+        "discount_total",
+        "invoice_discount",
+        "taxable_amount",
+        "cgst_total",
+        "sgst_total",
+        "igst_total",
+        "round_off",
+        "grand_total",
+    )
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            orig = (
+                Invoice.objects.filter(pk=self.pk)
+                .values("status", *self._IMMUTABLE_ISSUED_FIELDS)
+                .first()
+            )
+            if orig is not None and orig["status"] != self.Status.DRAFT:
+                for field_name in self._IMMUTABLE_ISSUED_FIELDS:
+                    if getattr(self, field_name) != orig[field_name]:
+                        raise ValidationError(
+                            "Issued or finalized invoices cannot be edited. Cancel or issue a credit note instead."
+                        )
+        return super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):
         if self.status != self.Status.DRAFT:
@@ -151,6 +189,16 @@ class InvoiceItem(models.Model):
     sgst_amount = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
     igst_amount = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
     line_total = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
+
+    def save(self, *args, **kwargs):
+        if self.invoice_id and self.invoice.status != Invoice.Status.DRAFT:
+            raise ValidationError("Items on issued or finalized invoices cannot be added or modified.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.invoice_id and self.invoice.status != Invoice.Status.DRAFT:
+            raise ValidationError("Items on issued or finalized invoices cannot be deleted.")
+        return super().delete(*args, **kwargs)
 
     def __str__(self):
         return f"{self.variant.sku} x {self.quantity}"

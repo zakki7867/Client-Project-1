@@ -1,5 +1,5 @@
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from django.db.models import Sum
 from django.db.models.functions import TruncMonth
 from django.utils import timezone
@@ -215,13 +215,17 @@ def get_period_summary(*, target_date: date | None = None) -> dict:
 
     sales_vs_yesterday_diff = money_round(daily_sales - yesterday_sales)
     sales_vs_yesterday_pct = (
-        round(float(((daily_sales - yesterday_sales) / yesterday_sales) * Decimal("100")), 1)
+        (((daily_sales - yesterday_sales) / yesterday_sales) * Decimal("100")).quantize(
+            Decimal("0.1"), rounding=ROUND_HALF_UP
+        )
         if yesterday_sales > Decimal("0.000")
         else None
     )
     sales_vs_last_month_diff = money_round(monthly_sales_total - last_month_sales_total)
     sales_vs_last_month_pct = (
-        round(float(((monthly_sales_total - last_month_sales_total) / last_month_sales_total) * Decimal("100")), 1)
+        (((monthly_sales_total - last_month_sales_total) / last_month_sales_total) * Decimal("100")).quantize(
+            Decimal("0.1"), rounding=ROUND_HALF_UP
+        )
         if last_month_sales_total > Decimal("0.000")
         else None
     )

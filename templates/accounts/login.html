@@ -2,36 +2,83 @@
 {% load i18n %}
 {% block title %}{% trans "Sign In" %} — {{ store_settings.store_name|default:"MARINA SHOES" }}{% endblock %}
 {% block content %}
-<div class="min-h-[80vh] flex items-center justify-center">
-  <div class="w-full max-w-md bg-white rounded-2xl shadow-md border border-slate-200 p-6 sm:p-8">
-    <div class="flex justify-end mb-4">
+<div class="min-h-[85vh] flex items-center justify-center py-6 px-2">
+  <div class="w-full max-w-md bg-white rounded-2xl shadow-lg border border-slate-200 p-6 sm:p-8">
+    <div class="flex items-center justify-between gap-3 mb-6">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center font-bold text-lg shadow-sm">M</div>
+        <div>
+          <div class="text-sm font-bold tracking-wide text-slate-900 leading-tight">{{ store_settings.store_name|default:"MARINA SHOES" }}</div>
+          <div class="text-[11px] text-slate-500">{% trans "Enterprise Footwear Management" %}</div>
+        </div>
+      </div>
       {% include "partials/language_switcher.html" with variant="light" %}
     </div>
-    <div class="text-center mb-6">
-      <h1 class="text-2xl font-bold text-slate-900">{{ store_settings.store_name|default:"MARINA SHOES" }}</h1>
-      <p class="text-sm text-slate-500 mt-1">{% trans "Sign in to access store operations" %}</p>
+
+    <div class="mb-6">
+      <h1 class="text-2xl font-bold text-slate-900">{% trans "Welcome back" %}</h1>
+      <p class="text-sm text-slate-500 mt-1">{% trans "Sign in with your email address and password" %}</p>
     </div>
 
-    {% if form.errors %}
-    <div class="mb-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-sm">
-      {% trans "Invalid username or password. Please try again." %}
+    {% if form.non_field_errors %}
+    <div class="mb-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-sm" role="alert">
+      {% for err in form.non_field_errors %}
+      <div>{{ err }}</div>
+      {% endfor %}
     </div>
     {% endif %}
 
-    <form method="post" class="space-y-4">
+    <form method="post" class="space-y-4" novalidate data-auth-form>
       {% csrf_token %}
       <div>
-        <label class="block text-sm font-medium text-slate-700 mb-1" for="{{ form.username.id_for_label }}">{% trans "Username" %}</label>
-        {{ form.username }}
+        <label class="block text-sm font-medium text-slate-700 mb-1" for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
+        {{ form.email }}
+        {% if form.email.errors %}
+        <p class="text-xs text-rose-600 mt-1">{{ form.email.errors|join:", " }}</p>
+        {% endif %}
       </div>
+
       <div>
-        <label class="block text-sm font-medium text-slate-700 mb-1" for="{{ form.password.id_for_label }}">{% trans "Password" %}</label>
-        {{ form.password }}
+        <div class="flex items-center justify-between mb-1">
+          <label class="block text-sm font-medium text-slate-700" for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>
+          <a href="{% url 'accounts:forgot_password' %}" class="text-xs font-medium text-sky-600 hover:text-sky-700 hover:underline">
+            {% trans "Forgot password?" %}
+          </a>
+        </div>
+        <div class="relative">
+          {{ form.password }}
+          <button
+            type="button"
+            data-toggle-password="{{ form.password.id_for_label }}"
+            class="absolute inset-y-0 end-0 px-3 flex items-center text-xs font-medium text-slate-500 hover:text-slate-800"
+            aria-label="{% trans 'Toggle password visibility' %}"
+          >{% trans "Show" %}</button>
+        </div>
+        {% if form.password.errors %}
+        <p class="text-xs text-rose-600 mt-1">{{ form.password.errors|join:", " }}</p>
+        {% endif %}
       </div>
-      <button type="submit" class="w-full py-3 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold text-sm transition">
-        {% trans "Sign In" %}
+
+      <div class="flex items-center justify-between pt-1">
+        <label class="inline-flex items-center gap-2 text-sm text-slate-600 cursor-pointer select-none">
+          {{ form.remember_me }}
+          <span>{% trans "Remember me" %}</span>
+        </label>
+      </div>
+
+      <button type="submit" data-submit-btn class="w-full py-3 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold text-sm transition flex items-center justify-center gap-2">
+        <span>{% trans "Sign In" %}</span>
       </button>
     </form>
+
+    <div class="mt-6 pt-5 border-t border-slate-100 text-center text-sm text-slate-600">
+      {% trans "New to MARINA SHOES?" %}
+      <a href="{% url 'accounts:register' %}" class="font-semibold text-sky-600 hover:text-sky-700 hover:underline">
+        {% trans "Create an account" %}
+      </a>
+    </div>
   </div>
 </div>
+
+{% include "accounts/partials/auth_scripts.html" %}
 {% endblock %}

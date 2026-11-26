@@ -1,23 +1,21 @@
 # MARINA SHOES ERP — Wholesale & Retail Footwear Management System (Kuwait)
 
-A production-quality web-based ERP for **MARINA SHOES (Kuwait)**, built with **Django 5**, **Django REST Framework**, **Tailwind CSS**, **HTMX**, **WeasyPrint**, and **PostgreSQL / SQLite**.
+A production-ready web ERP for **MARINA SHOES (Kuwait)** built with **Django 5**, **Django REST Framework**, **HTMX**, **Tailwind CSS**, **WeasyPrint**, and **PostgreSQL** (with SQLite supported for local development).
 
 ---
 
 ## Architecture & Capabilities
-- **7-Group Role-Focused Navigation**: Collapsible sidebar (`Dashboard`, `Sales`, `Inventory`, `Purchases`, `Finance`, `Reports`, `Administration`) plus mobile 1-tap POS shortcut and keyboard-driven Fast POS (`/sales/pos/`).
-- **Multi-Location Product & Variant Inventory**: `Product -> ProductVariant` (style code, size, color, unique SKU & barcode, gender, tariff/item code, product image, tax rate, 3-decimal `KWD` / `KD` cost/wholesale/retail prices, reorder level) + `StoreLocation` + synchronized `StockBalance` updated atomically with immutable `StockMovement` rows.
-- **Stock Transfers, Physical Counts & Catalog Import/Export**: Inter-location transfers, variance-reconciling physical counts, and `.csv`/`.xlsx` bulk catalog import/export.
-- **Suppliers & Purchasing**: Suppliers (`+965` Kuwait contacts), Purchase Orders (discounts + tax), partial Goods Receipts (including damaged/missing qty tracking), Purchase Returns, and Supplier Payments.
-- **Customers, Fast HTMX POS & Returns/Exchanges**: Wholesale & retail customers, credit limits, chronological Customer Ledger, fast USB-barcode/style-code POS screen (`/sales/pos/`) with keyboard shortcuts (`/`, `Enter`, `+`/`-`, `Del`, `Ctrl+Enter`, `Alt+N`), Sales Orders, Sales Returns (`RESTOCK` vs `DAMAGED`), Product Exchanges, and Cash/Bank/KNET Refunds.
-- **Kuwait Invoicing (`KWD` / `KD`, `0%` Default Tax)**: 3-decimal fils precision (`0.001`), optional tax-exclusive/inclusive modes, annual auto-numbering (`StoreSettings`-configurable format), immutable issued invoices (cancel or credit note only), Print View, WeasyPrint PDF download, and WhatsApp share links.
-- **Payments, Credit Ledger & Finance**: Partial/full payments (`CASH`, `KNET`, `BANK`, `CHEQUE`, `OTHER`), unallocated advances, audited payment reversals, 0–30 / 31–60 / 61–90 / 90+ day Customer & Supplier Aging, 8 Expense categories, Cash Book, Bank Book, KNET tracking, and P&L.
-- **Domain-Grouped Reports & Owner Dashboard**: 23 reports grouped across Sales, Inventory, Purchases, and Finance with numeric sorting, pagination, CSV & Excel (`.xlsx`) downloads.
-- **4-Role RBAC & Audit Log**: `OWNER`, `MANAGER`, `BILLING_STAFF`, and `STOREKEEPER` enforced across views, templates, APIs, and service logic, plus immutable `AuditLog`.
+- **7-Group Role-Focused Navigation**: Collapsible sidebar (`Dashboard`, `Sales`, `Inventory`, `Purchases`, `Finance`, `Reports`, `Administration`), Fast HTMX POS (`/sales/pos/`), and bilingual **English / Arabic (`العربية`)** RTL UI.
+- **Multi-Location Inventory & Atomic Balances**: `Product -> ProductVariant` (size, color, unique SKU & barcode, 3-decimal `KWD` / `KD` pricing) + `StoreLocation` + `StockBalance` updated atomically via `transaction.atomic()` + `select_for_update()` alongside append-only `StockMovement` rows, transfers, and physical counts.
+- **Suppliers & Purchasing**: Kuwait supplier accounts, Purchase Orders, partial/damaged Goods Receipts, Purchase Returns, and Supplier Payments.
+- **Customers, Fast POS & Returns**: Wholesale & retail customers, credit limits, chronological Customer Ledger, POS barcode/style search, Sales Orders, Sales Returns, Product Exchanges, and Refunds.
+- **Kuwait Invoicing (`KWD` / `KD`, 0.001 Fils Precision)**: 3-decimal `Decimal` arithmetic rounded to `0.001 KWD`, optional tax registration (`StoreSettings.tax_registration_no`), immutable issued invoices (cancellation or credit notes only), Print View, and WeasyPrint PDF export.
+- **Email & Password Authentication + 4-Role RBAC**: Email-first login with brute-force lockout (`429`), registration with email verification tokens, password reset with session invalidation, optional per-user module scoping, and strict **4-role RBAC** (`OWNER`, `MANAGER`, `BILLING_STAFF`, `STOREKEEPER`) plus immutable `AuditLog`.
+- **Finance & 23 Reports**: Cash Book, Bank/KNET Book, Expenses, Aging Reports, P&L, and 23 paginated CSV/Excel reports.
 
 ---
 
-## Setup Instructions
+## Local Development Setup
 
 ### 1. Virtual Environment & Dependencies
 ```bash
@@ -27,60 +25,48 @@ python -m venv .venv
 # Linux / macOS:
 # source .venv/bin/activate
 
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
+pre-commit install
 ```
 
 ### 2. Environment Configuration (`.env`)
-Copy `.env.example` to `.env`:
 ```bash
 cp .env.example .env
 ```
-- **Local Development (SQLite)**: `DATABASE_URL=sqlite:///db.sqlite3`
-- **Production (PostgreSQL)**: `DATABASE_URL=postgres://marina_user:strong_password@localhost:5432/marina_shoes`
+- **Local Development (SQLite)**: `DEBUG=True` and `DATABASE_URL=sqlite:///db.sqlite3`.
+- **Production (PostgreSQL / Docker)**: `DEBUG=False`, a 50+ character `SECRET_KEY`, and `DATABASE_URL=postgres://...`.
 
-### 3. Migrations & Demo Seed Data
+### 3. Database Migrations & Development Server
 ```bash
 python manage.py migrate
-python manage.py seed_data
+python manage.py createsuperuser
+python manage.py runserver 127.0.0.1:8000
 ```
 
-Demo accounts created by `seed_data` (clearly marked for demo use; do not mix with live client data):
-| Role | Username | Password |
-| :--- | :--- | :--- |
-| Owner | `owner` | `Owner1234!` |
-| Manager | `manager` | `Manager1234!` |
-| Billing Staff | `billing` | `Billing1234!` |
-| Storekeeper | `storekeeper` | `Store1234!` |
-
-### 4. Development Server & Testing
+### 4. Linting & Test Suite
 ```bash
-# Run development server
-python manage.py runserver
-
-# Run full pytest suite
+ruff check .
 pytest
 ```
 
 ---
 
-## Production Deployment & Operations Guidance
+## Production Deployment & Operations Docs
+- **Single Supported Production Path (Docker + Compose + PostgreSQL)**: See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and the **First-Run Client Handover Checklist**.
+- **Backup & Restore Procedures**: See [docs/BACKUP_RESTORE.md](docs/BACKUP_RESTORE.md).
+- **WeasyPrint System Dependencies**:
+  - **Linux / Docker**: Included in `Dockerfile` (`libcairo2 libpango-1.0-0 libpangoft2-1.0-0 libgdk-pixbuf-2.0-0 shared-mime-info`).
+  - **Windows**: Install GTK3 Runtime (`https://doc.courtbouillon.org/weasyprint/stable/first_steps.html#windows`). Without GTK3 on Windows, invoice PDF falls back to browser Print View (`/invoicing/<id>/print/`).
 
-1. **Settings & Secrets**:
-   - Set `DJANGO_SETTINGS_MODULE=config.settings.production` and `DEBUG=False`.
-   - Set a strong 50+ character `SECRET_KEY`, explicit `ALLOWED_HOSTS`, and `CSRF_TRUSTED_ORIGINS`.
-   - Keep `SECURE_SSL_REDIRECT=True` behind HTTPS/Nginx/reverse proxy (or `False` only if TLS terminates at your proxy and internal HTTP health checks hit `/healthz/`).
-2. **Static Files, Container & WSGI**:
-   - Run `python manage.py collectstatic --noinput` (served via WhiteNoise or Nginx).
-   - Serve via `gunicorn config.wsgi:application --workers 4` or the included `Dockerfile` (`GET /healthz/` built-in health probe).
-3. **Database Backup & Restore (SQLite & PostgreSQL)**:
-   - Cross-platform CLI:
-     - `python manage.py db_backup --output-dir ./backups`
-     - `python manage.py db_restore <backup_file> --verify-only`
-   - PostgreSQL bash scripts:
-     - `DATABASE_URL=postgres://... ./scripts/backup_postgres.sh /var/backups/marina`
-     - `DATABASE_URL=postgres://... ./scripts/restore_postgres.sh /var/backups/marina/<file>.dump`
-4. **WeasyPrint System Dependencies**:
-   - **Linux / Docker**: Included in `Dockerfile` (`libpango-1.0-0 libpangoft2-1.0-0 libgdk-pixbuf2.0-0`).
-   - **Windows**: Install GTK3 Runtime (`https://doc.courtbouillon.org/weasyprint/stable/first_steps.html#windows`). Without GTK3 on Windows, PDF download falls back gracefully to the Print View (`/invoicing/<id>/print/`).
-5. **Tax Configuration**:
-   - Kuwait defaults to `0.00%` product tax (`KWD` / `KD`, `Asia/Kuwait`); custom per-product or per-variant tax rates remain configurable in store/catalog settings if needed.
+---
+
+## DEMO ACCOUNTS (Development Only — Never Use in Production)
+
+`python manage.py seed_data` **refuses to run when `DEBUG=False`** and must never be used against production or live client databases. In local development (`DEBUG=True`), `seed_data` creates sample data and these dev-only test accounts:
+
+| Role | Code | Dev Username | Dev Email | Dev Password |
+| :--- | :--- | :--- | :--- | :--- |
+| Owner | `OWNER` | `owner` | `owner@marinashoes.kw` | `Owner1234!` |
+| Manager | `MANAGER` | `manager` | `manager@marinashoes.kw` | `Manager1234!` |
+| Billing Staff | `BILLING_STAFF` | `billing` | `billing@marinashoes.kw` | `Billing1234!` |
+| Storekeeper | `STOREKEEPER` | `storekeeper` | `storekeeper@marinashoes.kw` | `Store1234!` |

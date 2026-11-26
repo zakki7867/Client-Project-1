@@ -2,14 +2,34 @@
 {% load i18n %}
 {% block title %}{% if object %}{% trans "Edit User" %}{% else %}{% trans "Add Staff User" %}{% endif %} — {{ store_settings.store_name|default:"MARINA SHOES" }}{% endblock %}
 {% block content %}
-<div class="max-w-xl bg-white rounded-xl border border-slate-200 shadow-sm p-6">
-  <h1 class="text-xl font-bold text-slate-900 mb-4">{% if object %}{% trans "Edit User:" %} {{ object.username }}{% else %}{% trans "Add Staff User" %}{% endif %}</h1>
+<div class="max-w-2xl bg-white rounded-xl border border-slate-200 shadow-sm p-6">
+  <h1 class="text-xl font-bold text-slate-900 mb-4">{% if object %}{% trans "Edit User:" %} {{ object.email|default:object.username }}{% else %}{% trans "Add Staff User" %}{% endif %}</h1>
+  {% if form.non_field_errors %}
+  <div class="mb-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-sm">{{ form.non_field_errors|join:", " }}</div>
+  {% endif %}
   <form method="post" class="space-y-4">
     {% csrf_token %}
     {% for field in form %}
     <div>
-      <label class="block text-sm font-medium text-slate-700 mb-1" for="{{ field.id_for_label }}">{{ field.label }}</label>
-      {{ field }}
+      {% if field.name == "assigned_modules" %}
+        <span class="block text-sm font-medium text-slate-700 mb-2">{{ field.label }}</span>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3 rounded-lg bg-slate-50 border border-slate-200 text-sm">
+          {% for checkbox in field %}
+          <label class="inline-flex items-center gap-2 cursor-pointer">
+            {{ checkbox.tag }}
+            <span>{{ checkbox.choice_label }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      {% elif field.field.widget.input_type == "checkbox" %}
+        <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-700 cursor-pointer">
+          {{ field }}
+          <span>{{ field.label }}</span>
+        </label>
+      {% else %}
+        <label class="block text-sm font-medium text-slate-700 mb-1" for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+      {% endif %}
       {% if field.help_text %}<p class="text-xs text-slate-500 mt-1">{{ field.help_text }}</p>{% endif %}
       {% if field.errors %}<p class="text-xs text-rose-600 mt-1">{{ field.errors|join:", " }}</p>{% endif %}
     </div>

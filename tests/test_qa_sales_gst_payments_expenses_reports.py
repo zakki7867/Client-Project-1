@@ -5,7 +5,7 @@ from decimal import Decimal
 import io
 import openpyxl
 import pytest
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
@@ -14,10 +14,9 @@ from apps.customers.models import Customer
 from apps.expenses.models import Expense
 from apps.finance.services import get_gst_summary, get_ledger_book, get_profit_and_loss
 from apps.inventory.models import Brand, Category, Product, ProductVariant, StockMovement
-from apps.inventory.services import InsufficientStockError, record_stock_movement
-from apps.invoicing.models import CreditNote, Invoice
+from apps.inventory.services import record_stock_movement
+from apps.invoicing.models import Invoice
 from apps.invoicing.services import cancel_invoice, create_credit_note, create_invoice, issue_refund
-from apps.payments.models import CustomerPayment, PaymentAllocation
 from apps.payments.services import apply_customer_advance, record_customer_payment, reverse_customer_payment
 from apps.purchases.models import Supplier
 from apps.purchases.services import create_purchase_return, receive_goods, record_supplier_payment

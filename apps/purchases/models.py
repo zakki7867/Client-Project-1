@@ -56,7 +56,7 @@ class Supplier(SoftDeleteModel):
     email = models.EmailField(blank=True)
     gstin = models.CharField(max_length=20, blank=True, verbose_name="Tax ID / CR No.")
     address = models.TextField(blank=True)
-    state_code = models.CharField(max_length=10, default=settings.DEFAULT_STATE_CODE, verbose_name="Governorate / Region")
+    state_code = models.CharField(max_length=10, default="KW", verbose_name="Governorate / Region")
     opening_balance = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
     payment_terms_days = models.PositiveIntegerField(default=30)
     notes = models.TextField(blank=True)

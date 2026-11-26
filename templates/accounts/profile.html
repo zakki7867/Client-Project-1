@@ -6,6 +6,14 @@
   <h1 class="text-xl font-bold text-slate-900 mb-4">{% trans "My Profile" %}</h1>
   <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
     <div>
+      <dt class="text-slate-500">{% trans "Email Address" %}</dt>
+      <dd class="font-semibold">{{ user.email|default:"—" }}</dd>
+    </div>
+    <div>
+      <dt class="text-slate-500">{% trans "Verification Status" %}</dt>
+      <dd class="font-semibold">{% if user.email_verified or user.is_super_admin %}{% trans "Verified" %}{% else %}{% trans "Pending" %}{% endif %}</dd>
+    </div>
+    <div>
       <dt class="text-slate-500">{% trans "Username" %}</dt>
       <dd class="font-semibold">{{ user.username }}</dd>
     </div>

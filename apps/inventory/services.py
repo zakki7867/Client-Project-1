@@ -158,6 +158,14 @@ def transfer_stock(
     for row in items_data:
         variant = row["variant"]
         qty = int(row["quantity"])
+        # Lock source and destination StockBalance rows in deterministic location order to prevent deadlocks
+        for loc_to_lock in sorted((from_location, to_location), key=lambda loc: loc.pk):
+            bal_obj, _ = StockBalance.objects.get_or_create(
+                variant=variant,
+                location=loc_to_lock,
+                defaults={"quantity": 0},
+            )
+            StockBalance.objects.select_for_update().get(pk=bal_obj.pk)
         StockTransferItem.objects.create(transfer=transfer, variant=variant, quantity=qty)
         record_stock_movement(
             variant=variant,
@@ -213,7 +221,19 @@ def record_stock_count(
         counted = int(row["counted_quantity"])
         if counted < 0:
             raise ValidationError("Counted quantity cannot be negative.")
-        sys_qty = variant.current_stock_at(location)
+        bal_obj, created = StockBalance.objects.get_or_create(
+            variant=variant,
+            location=location,
+            defaults={"quantity": 0},
+        )
+        bal_obj = StockBalance.objects.select_for_update().get(pk=bal_obj.pk)
+        if created:
+            existing_sum = variant.stock_movements.filter(location=location).aggregate(
+                total=Coalesce(Sum("signed_quantity"), Value(0))
+            )["total"]
+            bal_obj.quantity = int(existing_sum)
+            bal_obj.save(update_fields=["quantity", "updated_at"])
+        sys_qty = int(bal_obj.quantity)
         variance = counted - sys_qty
         StockCountItem.objects.create(
             stock_count=sc,

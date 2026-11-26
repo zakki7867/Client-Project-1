@@ -22,7 +22,7 @@
     <div>
       <h1 style="margin: 0; font-size: 18px;">{{ store_settings.store_name|default:"MARINA SHOES" }}</h1>
       <div>{{ store_settings.address }}</div>
-      <div>{% trans "Phone:" %} {{ store_settings.phone }} | {% trans "Region:" %} {{ store_settings.state_code }} {% if store_settings.gstin %}| {% trans "CR / Tax ID:" %} {{ store_settings.gstin }}{% endif %}</div>
+      <div>{% trans "Phone:" %} {{ store_settings.phone }} | {% trans "Region:" %} {{ store_settings.state_code }} {% if store_settings.tax_registration_no %}| {% trans "Tax Reg. No.:" %} {{ store_settings.tax_registration_no }}{% endif %}</div>
     </div>
     <div style="text-align: end;">
       <h2 style="margin: 0;">{% if invoice.total_tax > 0 %}{% trans "TAX INVOICE" %}{% else %}{% trans "INVOICE" %}{% endif %}</h2>

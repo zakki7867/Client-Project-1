@@ -14,7 +14,7 @@
   {% block extra_head %}{% endblock %}
 </head>
 <body class="bg-slate-100 text-slate-900 min-h-screen flex flex-col md:flex-row">
-  {% if user.is_authenticated %}
+  {% if user.is_authenticated and user.email_verified or user.is_authenticated and user.is_super_admin %}
   <!-- Mobile Top Bar -->
   <header class="md:hidden bg-slate-900 text-white px-4 py-3 flex items-center justify-between gap-2 sticky top-0 z-30 shadow no-print">
     <a href="{% url 'dashboard:home' %}" class="font-bold tracking-wide text-lg truncate">
@@ -22,7 +22,7 @@
     </a>
     <div class="flex items-center gap-1.5 shrink-0">
       {% include "partials/language_switcher.html" with variant="dark" %}
-      {% if user.is_owner or user.is_manager or user.is_billing_staff %}
+      {% if user.can_access_pos %}
       <a href="{% url 'sales:pos' %}" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
         {% trans "POS" %}
       </a>
@@ -60,25 +60,34 @@
         <span>{% trans "Dashboard" %}</span>
       </a>
 
-      {% if user.is_owner or user.is_manager or user.is_billing_staff %}
+      {% if user.can_access_sales %}
       <details class="group pt-1 border-t border-slate-800/80" {% if app == 'sales' or app == 'customers' or app == 'invoicing' or app == 'payments' or user.is_billing_staff and app == 'dashboard' %}open{% endif %}>
         <summary class="flex items-center justify-between px-3 py-2 rounded-lg cursor-pointer select-none text-xs font-semibold uppercase tracking-wider text-slate-400 hover:text-white hover:bg-slate-800/70 list-none">
           <span>{% trans "Sales" %}</span>
           <span class="nav-chevron transition-transform group-open:rotate-90 text-[10px]">▶</span>
         </summary>
         <div class="mt-1 space-y-0.5 pl-2">
+          {% if user.can_access_pos %}
           <a href="{% url 'sales:pos' %}" class="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-slate-800 {% if url == 'pos' %}bg-emerald-600 text-white font-semibold{% else %}text-emerald-300{% endif %}">
             <span>{% trans "POS Billing" %}</span>
           </a>
+          {% endif %}
+          {% if user.can_access_invoicing %}
           <a href="{% url 'invoicing:invoice_list' %}" class="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-slate-800 {% if app == 'invoicing' and 'invoice_' in url %}bg-sky-700 text-white font-semibold{% endif %}">
             <span>{% trans "Sales & Invoices" %}</span>
           </a>
+          {% endif %}
+          {% if user.can_access_pos %}
           <a href="{% url 'sales:order_list' %}" class="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-slate-800 {% if app == 'sales' and 'order_' in url %}bg-sky-700 text-white font-semibold{% endif %}">
             <span>{% trans "Sales Orders" %}</span>
           </a>
+          {% endif %}
+          {% if user.can_access_customers %}
           <a href="{% url 'customers:customer_list' %}" class="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-slate-800 {% if app == 'customers' %}bg-sky-700 text-white font-semibold{% endif %}">
             <span>{% trans "Customers" %}</span>
           </a>
+          {% endif %}
+          {% if user.can_access_payments %}
           <a href="{% url 'payments:payment_list' %}" class="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-slate-800 {% if app == 'payments' and url == 'payment_list' %}bg-sky-700 text-white font-semibold{% endif %}">
             <span>{% trans "Receive Payments" %}</span>
           </a>
@@ -93,16 +102,22 @@
             <span>{% trans "Aging Reports" %}</span>
           </a>
           {% endif %}
+          {% endif %}
+          {% if user.can_access_pos %}
           <a href="{% url 'sales:return_list' %}" class="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-slate-800 {% if app == 'sales' and 'return_' in url %}bg-sky-700 text-white font-semibold{% endif %}">
             <span>{% trans "Sales Returns" %}</span>
           </a>
+          {% endif %}
+          {% if user.can_access_invoicing %}
           <a href="{% url 'invoicing:credit_note_list' %}" class="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-slate-800 {% if 'credit_note' in url %}bg-sky-700 text-white font-semibold{% endif %}">
             <span>{% trans "Credit Notes" %}</span>
           </a>
+          {% endif %}
         </div>
       </details>
       {% endif %}
 
+      {% if user.can_access_inventory %}
       <details class="group pt-1 border-t border-slate-800/80" {% if app == 'inventory' or user.is_storekeeper and app == 'dashboard' %}open{% endif %}>
         <summary class="flex items-center justify-between px-3 py-2 rounded-lg cursor-pointer select-none text-xs font-semibold uppercase tracking-wider text-slate-400 hover:text-white hover:bg-slate-800/70 list-none">
           <span>{% trans "Inventory" %}</span>
@@ -112,7 +127,7 @@
           <a href="{% url 'inventory:product_list' %}" class="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-slate-800 {% if app == 'inventory' and 'product' in url or app == 'inventory' and 'variant' in url %}bg-sky-700 text-white font-semibold{% endif %}">
             <span>{% trans "Products & Variants" %}</span>
           </a>
-          {% if user.is_owner or user.is_manager or user.is_storekeeper %}
+          {% if user.is_owner or user.is_manager or user.is_storekeeper or user.assigned_modules %}
           <a href="{% url 'inventory:stock_movement' %}" class="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-slate-800 {% if url == 'stock_movement' %}bg-sky-700 text-white font-semibold{% endif %}">
             <span>{% trans "Stock Adjustments" %}</span>
           </a>
@@ -134,8 +149,9 @@
           </a>
         </div>
       </details>
+      {% endif %}
 
-      {% if user.is_owner or user.is_manager or user.is_storekeeper %}
+      {% if user.can_access_purchases %}
       <details class="group pt-1 border-t border-slate-800/80" {% if app == 'purchases' %}open{% endif %}>
         <summary class="flex items-center justify-between px-3 py-2 rounded-lg cursor-pointer select-none text-xs font-semibold uppercase tracking-wider text-slate-400 hover:text-white hover:bg-slate-800/70 list-none">
           <span>{% trans "Purchases" %}</span>
@@ -160,7 +176,7 @@
       </details>
       {% endif %}
 
-      {% if user.is_owner or user.is_manager %}
+      {% if user.can_access_finance %}
       <details class="group pt-1 border-t border-slate-800/80" {% if app == 'expenses' or app == 'finance' %}open{% endif %}>
         <summary class="flex items-center justify-between px-3 py-2 rounded-lg cursor-pointer select-none text-xs font-semibold uppercase tracking-wider text-slate-400 hover:text-white hover:bg-slate-800/70 list-none">
           <span>{% trans "Finance" %}</span>
@@ -183,7 +199,7 @@
       </details>
       {% endif %}
 
-      {% if user.is_owner or user.is_manager or user.is_storekeeper %}
+      {% if user.can_access_reports %}
       <details class="group pt-1 border-t border-slate-800/80" {% if app == 'reports' %}open{% endif %}>
         <summary class="flex items-center justify-between px-3 py-2 rounded-lg cursor-pointer select-none text-xs font-semibold uppercase tracking-wider text-slate-400 hover:text-white hover:bg-slate-800/70 list-none">
           <span>{% trans "Reports" %}</span>
@@ -213,7 +229,7 @@
 
       {% block nav_items %}{% endblock %}
 
-      {% if user.is_owner %}
+      {% if user.can_manage_users %}
       <details class="group pt-1 border-t border-slate-800/80" {% if app == 'accounts' or app == 'core' or app == 'audit' %}open{% endif %}>
         <summary class="flex items-center justify-between px-3 py-2 rounded-lg cursor-pointer select-none text-xs font-semibold uppercase tracking-wider text-slate-400 hover:text-white hover:bg-slate-800/70 list-none">
           <span>{% trans "Administration" %}</span>
@@ -223,6 +239,7 @@
           <a href="{% url 'accounts:user_list' %}" class="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-slate-800 {% if app == 'accounts' and 'user' in url %}bg-sky-700 text-white font-semibold{% endif %}">
             <span>{% trans "Staff & Roles" %}</span>
           </a>
+          {% if user.can_manage_system %}
           <a href="{% url 'core:locations' %}" class="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-slate-800 {% if app == 'core' and 'location' in url %}bg-sky-700 text-white font-semibold{% endif %}">
             <span>{% trans "Stores & Warehouses" %}</span>
           </a>
@@ -232,6 +249,7 @@
           <a href="{% url 'audit:audit_list' %}" class="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-slate-800 {% if app == 'audit' %}bg-sky-700 text-white font-semibold{% endif %}">
             <span>{% trans "Audit Log" %}</span>
           </a>
+          {% endif %}
         </div>
       </details>
       {% endif %}

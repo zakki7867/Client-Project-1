@@ -21,7 +21,7 @@ from apps.invoicing.services import CreditLimitExceededError, create_invoice
 from apps.payments.models import CustomerPayment
 from apps.payments.services import record_customer_payment
 from .forms import SalesLineItemFormSet, SalesOrderForm, SalesReturnLineFormSet, SalesReturnOptionsForm
-from .models import PriceList, SalesExchange, SalesOrder, SalesReturn
+from .models import PriceList, SalesOrder, SalesReturn
 from .services import convert_sales_order_to_invoice, create_sales_order, process_sales_exchange, process_sales_return
 
 SALES_ROLES = (User.Role.OWNER, User.Role.MANAGER, User.Role.BILLING_STAFF)

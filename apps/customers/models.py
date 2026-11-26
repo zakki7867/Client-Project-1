@@ -1,5 +1,4 @@
 from decimal import Decimal
-from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import DecimalField, OuterRef, Subquery, Sum, Value
@@ -79,7 +78,7 @@ class Customer(SoftDeleteModel):
     address = models.TextField(blank=True)
     shipping_address = models.TextField(blank=True)
     city = models.CharField(max_length=80, blank=True, verbose_name="Area / City")
-    state_code = models.CharField(max_length=10, default=settings.DEFAULT_STATE_CODE, verbose_name="Governorate / Region")
+    state_code = models.CharField(max_length=10, default="KW", verbose_name="Governorate / Region")
     credit_limit = models.DecimalField(
         max_digits=13,
         decimal_places=3,

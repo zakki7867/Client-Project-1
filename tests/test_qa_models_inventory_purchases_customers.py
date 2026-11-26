@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.audit.models import AuditLog
-from apps.core.models import StoreLocation, StoreSettings
+from apps.core.models import StoreLocation
 from apps.customers.models import Customer
 from apps.inventory.models import Brand, Category, Product, ProductVariant, StockBalance, StockMovement
 from apps.inventory.services import (
@@ -170,7 +170,7 @@ def test_phase2_model_constraints_validation_soft_delete_and_decimals(db, owner_
 # ---------------------------------------------------------------------------
 def test_phase3_inventory_full_ledger_manual_math_locations_transfers_counts(db, owner_user, store_settings, qa_catalog):
     v7 = qa_catalog["v7"]
-    v8 = qa_catalog["v8"]
+    qa_catalog["v8"]
     main = qa_catalog["main"]
     godown = qa_catalog["godown"]
     cust = Customer.objects.create(
@@ -396,7 +396,7 @@ def test_phase4_purchase_lifecycle_partial_damage_missing_returns_and_payments(d
 
     # 5. Multiple Supplier Payments (partial + auto-allocate + aging)
     sp1 = record_supplier_payment(supplier=sup, goods_receipt=grn1, amount=Decimal("2000.00"), payment_mode="BANK", user=owner_user)
-    sp2 = record_supplier_payment(supplier=sup, amount=Decimal("4000.00"), payment_mode="KNET", auto_allocate=True, user=owner_user)
+    record_supplier_payment(supplier=sup, amount=Decimal("4000.00"), payment_mode="KNET", auto_allocate=True, user=owner_user)
     grn1.refresh_from_db()
     grn2.refresh_from_db()
     # sp1 paid 2000 on grn1 (leaving 3264); sp2 auto-allocated 3264 to finish grn1 and 736 onto grn2

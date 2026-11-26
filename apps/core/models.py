@@ -77,7 +77,7 @@ class StoreLocation(TimeStampedModel):
     code = models.CharField(max_length=20, unique=True, db_index=True)
     name = models.CharField(max_length=120)
     location_type = models.CharField(max_length=15, choices=LocationType.choices, default=LocationType.STORE)
-    state_code = models.CharField(max_length=10, default=settings.DEFAULT_STATE_CODE, verbose_name="Governorate / Region")
+    state_code = models.CharField(max_length=10, default="KW", verbose_name="Governorate / Region")
     address = models.TextField(blank=True)
     phone = models.CharField(max_length=40, blank=True)
     is_default = models.BooleanField(default=False, db_index=True)
@@ -103,7 +103,7 @@ class StoreLocation(TimeStampedModel):
             code="MAIN",
             name="Main Store",
             location_type=cls.LocationType.STORE,
-            state_code=settings.DEFAULT_STATE_CODE,
+            state_code="KW",
             is_default=True,
             is_active=True,
         )
@@ -118,8 +118,12 @@ class StoreSettings(TimeStampedModel):
 
     store_name = models.CharField(max_length=150, default="MARINA SHOES")
     tagline = models.CharField(max_length=200, default="Wholesale & Retail Footwear — Kuwait", blank=True)
-    gstin = models.CharField(max_length=20, blank=True, verbose_name="Tax ID / CR No.")
-    state_code = models.CharField(max_length=10, default=settings.DEFAULT_STATE_CODE, verbose_name="Governorate / Region")
+    tax_registration_no = models.CharField(
+        max_length=30,
+        blank=True,
+        verbose_name="Tax Registration No. (Optional)",
+    )
+    state_code = models.CharField(max_length=10, default="KW", verbose_name="Governorate / Region")
     address = models.TextField(blank=True)
     phone = models.CharField(max_length=40, blank=True)
     email = models.EmailField(blank=True)

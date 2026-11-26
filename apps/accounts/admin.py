@@ -5,11 +5,12 @@ from .models import User
 
 @admin.register(User)
 class UserAdmin(BaseUserAdmin):
-    list_display = ("username", "email", "first_name", "last_name", "role", "is_active")
-    list_filter = ("role", "is_active", "is_staff")
+    list_display = ("email", "username", "first_name", "last_name", "role", "email_verified", "is_active")
+    list_filter = ("role", "email_verified", "is_active", "is_staff")
+    search_fields = ("email", "username", "first_name", "last_name")
     fieldsets = BaseUserAdmin.fieldsets + (
-        ("Business Role", {"fields": ("role", "phone")}),
+        ("Business Role & Verification", {"fields": ("role", "phone", "assigned_location", "assigned_modules", "email_verified", "email_verified_at")}),
     )
     add_fieldsets = BaseUserAdmin.add_fieldsets + (
-        ("Business Role", {"fields": ("role", "phone")}),
+        ("Business Role & Verification", {"fields": ("email", "role", "phone", "assigned_location", "assigned_modules", "email_verified")}),
     )

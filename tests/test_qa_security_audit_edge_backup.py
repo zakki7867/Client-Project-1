@@ -1,18 +1,14 @@
 """Comprehensive QA test suite: Phases 13, 14, 17, 18 (RBAC/Security, Audit Logs, Edge Cases, Isolated Backup/Restore)."""
 
 from decimal import Decimal
-import json
-from pathlib import Path
 import sqlite3
 import pytest
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
-from django.db import connections, transaction
+from django.db import transaction
 from django.urls import reverse
 
-from apps.accounts.models import User
 from apps.audit.models import AuditLog
-from apps.core.models import StoreLocation
 from apps.customers.models import Customer
 from apps.expenses.models import Expense
 from apps.finance.services import get_profit_and_loss
@@ -121,7 +117,7 @@ def test_phase13_role_matrix_direct_urls_and_api(db, client, api_client, owner_u
 # ---------------------------------------------------------------------------
 def test_phase14_audit_logs_created_and_strictly_immutable(db, client, owner_user, rbac_world):
     var = rbac_world["var"]
-    inv = rbac_world["inv"]
+    rbac_world["inv"]
     pay = rbac_world["pay"]
 
     # Adjustment, payment reversal, and invoice cancellation all generate AuditLog records
@@ -232,9 +228,9 @@ def test_phase18_isolated_backup_and_restore_roundtrip(db, owner_user, tmp_path,
     # Simulate destructive data loss/corruption in domain tables inside test DB, then restore from dumpdata backup
     # (clear transactional & master data safely in reverse dependency order)
     from apps.inventory.models import StockBalance
-    from apps.invoicing.models import CreditNote, FinancialYearSequence, InvoiceItem, Refund
+    from apps.invoicing.models import CreditNote, InvoiceItem, Refund
     from apps.payments.models import CustomerPayment, PaymentAllocation
-    from apps.purchases.models import GoodsReceipt, GoodsReceiptItem, PurchaseOrder, PurchaseOrderItem, PurchaseReturn, SupplierPayment, SupplierPaymentAllocation
+    from apps.purchases.models import GoodsReceipt, GoodsReceiptItem, SupplierPayment, SupplierPaymentAllocation
 
     PaymentAllocation.objects.all().delete()
     CustomerPayment.objects.all().delete()
