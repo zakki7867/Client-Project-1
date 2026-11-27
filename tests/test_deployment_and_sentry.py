@@ -45,7 +45,8 @@ def test_docker_and_vercel_zero_config_layout():
 def test_vercel_build_detection_without_env_file_or_secrets():
     code = (
         "import environ; environ.Env.read_env = lambda *a, **k: None; "
-        "import config.wsgi; assert hasattr(config.wsgi, 'app'); "
+        "import config.wsgi, config.asgi; "
+        "assert hasattr(config.wsgi, 'app'); assert hasattr(config.asgi, 'app'); "
         "from django.conf import settings; assert settings.WSGI_APPLICATION == 'config.wsgi.application'; "
         "assert '.vercel.app' in settings.ALLOWED_HOSTS"
     )
@@ -60,7 +61,7 @@ def test_vercel_build_detection_without_env_file_or_secrets():
 
 
 def test_wsgi_graceful_503_when_runtime_secret_key_missing_or_session_db_down():
-    # Missing SECRET_KEY at WSGI runtime returns actionable 503 instead of unhandled Lambda crash
+    # Missing SECRET_KEY at WSGI/ASGI runtime returns actionable 503 instead of unhandled Lambda crash
     code = (
         "import io, environ; environ.Env.read_env = lambda *a, **k: None; "
         "import config.wsgi; st = {}; "
@@ -76,6 +77,22 @@ def test_wsgi_graceful_503_when_runtime_secret_key_missing_or_session_db_down():
     r = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert "503 Service Unavailable True" in r.stdout
+
+    asgi_code = (
+        "import asyncio, environ\n"
+        "environ.Env.read_env = lambda *a, **k: None\n"
+        "import config.asgi\n"
+        "msgs = []\n"
+        "async def run():\n"
+        "  async def recv(): return {'type': 'http.request', 'body': b''}\n"
+        "  async def send(m): msgs.append(m)\n"
+        "  await config.asgi.app({'type': 'http', 'method': 'GET', 'path': '/'}, recv, send)\n"
+        "asyncio.run(run())\n"
+        "print(msgs[0]['status'], 'SECRET_KEY' in msgs[1]['body'].decode())\n"
+    )
+    r_asgi = subprocess.run([sys.executable, "-c", asgi_code], env=env, capture_output=True, text=True)
+    assert r_asgi.returncode == 0, r_asgi.stderr
+    assert "503 True" in r_asgi.stdout
 
     # Stale sessionid cookie with unreachable Postgres does NOT return 500 on / or /accounts/login/
     code_cookie = (
