@@ -1,0 +1,13 @@
+[run]
+source = apps,config
+omit =
+    */migrations/*
+    */tests.py
+    */__init__.py
+    config/asgi.py
+    config/wsgi.py
+
+[report]
+fail_under = 80
+show_missing = True
+skip_covered = False

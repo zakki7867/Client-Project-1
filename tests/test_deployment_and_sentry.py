@@ -6,8 +6,11 @@ import sys
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
-def test_docker_single_deployment_and_dependencies():
+def test_docker_and_vercel_zero_config_layout():
     assert not (BASE_DIR / "vercel.json").exists()
+    assert not (BASE_DIR / "pyproject.toml").exists()
+    assert (BASE_DIR / "ruff.toml").exists()
+    assert (BASE_DIR / ".coveragerc").exists()
 
     dockerfile = (BASE_DIR / "Dockerfile").read_text(encoding="utf-8")
     assert "collectstatic" in dockerfile
@@ -34,6 +37,23 @@ def test_docker_single_deployment_and_dependencies():
     assert "pytest-cov" in reqs_dev
     assert "ruff" in reqs_dev
     assert (BASE_DIR / "requirements.lock").exists()
+
+
+def test_vercel_build_detection_without_env_file_or_secrets():
+    code = (
+        "import environ, importlib; environ.Env.read_env = lambda *a, **k: None; "
+        "import config.wsgi; assert hasattr(config.wsgi, 'app'); "
+        "from django.conf import settings; assert settings.WSGI_APPLICATION == 'config.wsgi.application'; "
+        "assert '.vercel.app' in settings.ALLOWED_HOSTS"
+    )
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in ("SECRET_KEY", "DEBUG", "DATABASE_URL", "ALLOWED_HOSTS", "DJANGO_SETTINGS_MODULE")
+    }
+    env.update({"VERCEL": "1", "CI": "1", "DATABASE_URL": ""})
+    res = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True)
+    assert res.returncode == 0, res.stderr
 
 
 def test_optional_sentry_sdk_initialization():

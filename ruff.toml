@@ -1,0 +1,18 @@
+target-version = "py312"
+line-length = 120
+exclude = [
+  ".git",
+  ".venv",
+  "**/migrations/**",
+  "staticfiles",
+  "media",
+  "backups",
+]
+
+[lint]
+select = ["E", "F", "W"]
+ignore = ["E501"]
+
+[lint.per-file-ignores]
+"config/settings/local.py" = ["F403", "F405"]
+"config/settings/production.py" = ["F403", "F405"]

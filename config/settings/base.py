@@ -85,8 +85,13 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
+_database_url = env("DATABASE_URL", default="").strip()
 DATABASES = {
-    "default": env.db("DATABASE_URL", default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}"),
+    "default": (
+        env.db_url_config(_database_url)
+        if _database_url
+        else env.db_url_config(f"sqlite:///{BASE_DIR / 'db.sqlite3'}")
+    ),
 }
 
 AUTH_USER_MODEL = "accounts.User"
