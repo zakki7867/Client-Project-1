@@ -153,3 +153,28 @@ def test_optional_sentry_sdk_initialization():
     )
     assert r_on.returncode == 0
     assert "SENTRY_CALLS: 1 staging" in r_on.stdout
+
+
+def test_postgres_url_fallback_and_supabase_query_sanitization():
+    code = (
+        "import environ; environ.Env.read_env = lambda *a, **k: None; "
+        "from django.conf import settings; "
+        "db = settings.DATABASES['default']; "
+        "print(db['ENGINE'], db['NAME'], db.get('OPTIONS', {}))"
+    )
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in ("DATABASE_URL", "POSTGRES_URL", "POSTGRES_URL_NON_POOLING", "DJANGO_SETTINGS_MODULE")
+    }
+    env.update(
+        {
+            "DJANGO_SETTINGS_MODULE": "config.settings.base",
+            "POSTGRES_URL": "postgres://user:pass@aws-0-us-east-1.pooler.supabase.com:6543/postgres?sslmode=require&supa=base-pooler.x",
+        }
+    )
+    r = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert "django.db.backends.postgresql" in r.stdout
+    assert "supa" not in r.stdout
+    assert "sslmode" in r.stdout

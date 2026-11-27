@@ -1,6 +1,7 @@
 """Base Django settings for Marina Shoes Business Management System."""
 
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 import environ
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -85,10 +86,23 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
-_database_url = env("DATABASE_URL", default="").strip()
+def _sanitize_database_url(raw_url: str) -> str:
+    """Strip pooler-specific query params (e.g. Supabase `supa`) unsupported by psycopg2."""
+    parsed = urlparse(raw_url)
+    if not parsed.query:
+        return raw_url
+    filtered = [(k, v) for k, v in parse_qsl(parsed.query, keep_blank_values=True) if k not in ("supa", "pgbouncer")]
+    return urlunparse(parsed._replace(query=urlencode(filtered)))
+
+
+_database_url = (
+    env("DATABASE_URL", default="").strip()
+    or env("POSTGRES_URL", default="").strip()
+    or env("POSTGRES_URL_NON_POOLING", default="").strip()
+)
 DATABASES = {
     "default": (
-        env.db_url_config(_database_url)
+        env.db_url_config(_sanitize_database_url(_database_url))
         if _database_url
         else env.db_url_config(f"sqlite:///{BASE_DIR / 'db.sqlite3'}")
     ),
