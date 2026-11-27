@@ -3,6 +3,7 @@
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
+from django.http import HttpResponse
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
@@ -49,7 +50,18 @@ router.register(r"invoicing/credit-notes", CreditNoteViewSet, basename="api-cred
 router.register(r"payments", CustomerPaymentViewSet, basename="api-payments")
 router.register(r"expenses", ExpenseViewSet, basename="api-expenses")
 
+def _favicon_view(_request):
+    svg = (
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'>"
+        "<rect width='32' height='32' rx='6' fill='#0f172a'/>"
+        "<text x='50%' y='55%' dominant-baseline='middle' text-anchor='middle' "
+        "fill='#ffffff' font-family='sans-serif' font-size='18' font-weight='bold'>M</text></svg>"
+    )
+    return HttpResponse(svg, content_type="image/svg+xml")
+
+
 urlpatterns = [
+    path("favicon.ico", _favicon_view, name="favicon"),
     path(getattr(settings, "DJANGO_ADMIN_URL", "admin/"), admin.site.urls),
     path("i18n/", include("django.conf.urls.i18n")),
     path("healthz/", HealthCheckView.as_view(), name="healthz"),

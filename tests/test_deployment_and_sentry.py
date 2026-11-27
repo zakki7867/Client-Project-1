@@ -2,6 +2,9 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import pytest
+from django.test import override_settings
+from django.urls import reverse
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -41,7 +44,7 @@ def test_docker_and_vercel_zero_config_layout():
 
 def test_vercel_build_detection_without_env_file_or_secrets():
     code = (
-        "import environ, importlib; environ.Env.read_env = lambda *a, **k: None; "
+        "import environ; environ.Env.read_env = lambda *a, **k: None; "
         "import config.wsgi; assert hasattr(config.wsgi, 'app'); "
         "from django.conf import settings; assert settings.WSGI_APPLICATION == 'config.wsgi.application'; "
         "assert '.vercel.app' in settings.ALLOWED_HOSTS"
@@ -54,6 +57,61 @@ def test_vercel_build_detection_without_env_file_or_secrets():
     env.update({"VERCEL": "1", "CI": "1", "DATABASE_URL": ""})
     res = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True)
     assert res.returncode == 0, res.stderr
+
+
+def test_wsgi_graceful_503_when_runtime_secret_key_missing_or_session_db_down():
+    # Missing SECRET_KEY at WSGI runtime returns actionable 503 instead of unhandled Lambda crash
+    code = (
+        "import io, environ; environ.Env.read_env = lambda *a, **k: None; "
+        "import config.wsgi; st = {}; "
+        "body = b''.join(config.wsgi.app({'REQUEST_METHOD':'GET','PATH_INFO':'/'}, lambda s, h, e=None: st.setdefault('s', s))); "
+        "print(st['s'], 'SECRET_KEY' in body.decode())"
+    )
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in ("SECRET_KEY", "DEBUG", "DATABASE_URL", "DJANGO_SETTINGS_MODULE", "CI", "NOW_BUILDER")
+    }
+    env.update({"VERCEL": "1"})
+    r = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert "503 Service Unavailable True" in r.stdout
+
+    # Stale sessionid cookie with unreachable Postgres does NOT return 500 on / or /accounts/login/
+    code_cookie = (
+        "import io, environ\n"
+        "environ.Env.read_env = lambda *a, **k: None\n"
+        "import config.wsgi\n"
+        "for path in ['/', '/accounts/login/']:\n"
+        "  st = {}\n"
+        "  env = {'REQUEST_METHOD':'GET','PATH_INFO':path,'QUERY_STRING':'','SERVER_NAME':'app.vercel.app','SERVER_PORT':'443','HTTP_HOST':'app.vercel.app','HTTP_X_FORWARDED_PROTO':'https','HTTP_COOKIE':'sessionid=stale','wsgi.url_scheme':'https','wsgi.input':io.BytesIO(b'')}\n"
+        "  b''.join(config.wsgi.app(env, lambda s, h, e=None: st.setdefault('s', s)))\n"
+        "  print(path, st['s'])\n"
+    )
+    env_pg = {
+        **env,
+        "SECRET_KEY": "x" * 55,
+        "DATABASE_URL": "postgres://u:p@127.0.0.1:59999/db",
+    }
+    r2 = subprocess.run([sys.executable, "-c", code_cookie], env=env_pg, capture_output=True, text=True)
+    assert r2.returncode == 0, r2.stderr
+    assert "/ 302 Found" in r2.stdout
+    assert "/accounts/login/ 200 OK" in r2.stdout
+
+
+@pytest.mark.django_db
+def test_favicon_and_custom_error_pages(client):
+    fav = client.get("/favicon.ico")
+    assert fav.status_code == 200
+    assert fav["Content-Type"].startswith("image/svg+xml")
+
+    assert client.get(reverse("accounts:login")).status_code == 200
+
+    with override_settings(DEBUG=False):
+        r404 = client.get("/definitely-missing-marina-route/")
+        assert r404.status_code == 404
+        assert b"Page not found" in r404.content
+        assert b"Page not found (404)" not in r404.content
 
 
 def test_optional_sentry_sdk_initialization():

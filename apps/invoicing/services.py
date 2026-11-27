@@ -532,9 +532,10 @@ def render_invoice_pdf_bytes(invoice: Invoice) -> bytes:
     )
     try:
         import weasyprint
-    except OSError as exc:
+
+        return weasyprint.HTML(string=html_string).write_pdf()
+    except (OSError, ImportError) as exc:
         raise RuntimeError(
             "WeasyPrint system libraries (GTK3/Pango) are not installed on this OS. "
             "See README.md for installation steps or use the Print View."
         ) from exc
-    return weasyprint.HTML(string=html_string).write_pdf()

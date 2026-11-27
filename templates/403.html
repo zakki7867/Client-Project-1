@@ -1,14 +1,13 @@
 {% extends "base.html" %}
 {% load i18n %}
-{% block title %}{% trans "Access Denied" %} — {{ store_settings.store_name|default:"MARINA SHOES" }}{% endblock %}
+{% block title %}{% trans "Access Denied" %} — MARINA SHOES{% endblock %}
 {% block content %}
-<div class="max-w-lg mx-auto mt-12 bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center">
-  <h1 class="text-2xl font-bold text-rose-600">{% trans "Access Denied (403)" %}</h1>
-  <p class="mt-2 text-slate-600 text-sm">
-    {% trans "Your role" %} ({{ request.user.get_role_display }}) {% trans "does not have permission to access this section." %}
-  </p>
-  <a href="{% url 'dashboard:home' %}" class="inline-block mt-6 px-5 py-2.5 bg-slate-900 text-white rounded-lg text-sm font-semibold hover:bg-slate-800">
-    {% trans "Back to Dashboard" %}
-  </a>
+<div class="min-h-[70vh] flex items-center justify-center p-4">
+  <div class="max-w-md w-full bg-white rounded-2xl border border-slate-200 shadow-sm p-8 text-center">
+    <span class="inline-block px-3 py-1 rounded-full bg-rose-50 text-rose-700 text-xs font-bold mb-3">403</span>
+    <h1 class="text-2xl font-bold text-slate-900">{% trans "Access denied" %}</h1>
+    <p class="text-sm text-slate-500 mt-2 mb-6">{% trans "Your role does not have permission to access this module or perform this action." %}</p>
+    <a href="{% url 'dashboard:home' %}" class="inline-block px-5 py-2.5 bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold rounded-lg">{% trans "Return to Dashboard" %}</a>
+  </div>
 </div>
 {% endblock %}

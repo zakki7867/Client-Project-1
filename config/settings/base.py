@@ -141,6 +141,7 @@ LOGIN_URL = "accounts:login"
 LOGIN_REDIRECT_URL = "dashboard:home"
 LOGOUT_REDIRECT_URL = "accounts:login"
 
+SESSION_ENGINE = "apps.accounts.sessions"
 SESSION_COOKIE_AGE = 28800  # 8 hours default
 REMEMBER_ME_COOKIE_AGE = 1209600  # 14 days when Remember Me is checked
 SESSION_SAVE_EVERY_REQUEST = True

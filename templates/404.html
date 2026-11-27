@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Page Not Found" %} — MARINA SHOES{% endblock %}
+{% block content %}
+<div class="min-h-[70vh] flex items-center justify-center p-4">
+  <div class="max-w-md w-full bg-white rounded-2xl border border-slate-200 shadow-sm p-8 text-center">
+    <span class="inline-block px-3 py-1 rounded-full bg-amber-50 text-amber-800 text-xs font-bold mb-3">404</span>
+    <h1 class="text-2xl font-bold text-slate-900">{% trans "Page not found" %}</h1>
+    <p class="text-sm text-slate-500 mt-2 mb-6">{% trans "The page you requested does not exist or has been moved." %}</p>
+    <a href="{% url 'dashboard:home' %}" class="inline-block px-5 py-2.5 bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold rounded-lg">{% trans "Return to Dashboard" %}</a>
+  </div>
+</div>
+{% endblock %}

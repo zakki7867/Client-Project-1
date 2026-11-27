@@ -13,6 +13,7 @@ from django.contrib.sessions.models import Session
 from django.core import signing
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
+from django.db.utils import DatabaseError, InterfaceError
 from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
 from django.utils import timezone
@@ -78,7 +79,18 @@ class UserLoginView(LoginView):
                 _("Too many failed login attempts. Please wait 5 minutes and try again."),
             )
             return self.render_to_response(self.get_context_data(form=form), status=429)
-        return super().post(request, *args, **kwargs)
+        try:
+            return super().post(request, *args, **kwargs)
+        except (DatabaseError, InterfaceError):
+            form = self.get_form()
+            form.add_error(
+                None,
+                _(
+                    "Database is unavailable or migrations are pending. "
+                    "Verify DATABASE_URL and run manage.py migrate."
+                ),
+            )
+            return self.render_to_response(self.get_context_data(form=form), status=503)
 
     def form_valid(self, form):
         user = form.get_user()
@@ -120,10 +132,24 @@ class RegisterView(FormView):
 
     def dispatch(self, request, *args, **kwargs):
         if request.user.is_authenticated:
-            if not request.user.is_super_admin and not request.user.email_verified:
+            if not request.user.is_owner and not request.user.email_verified:
                 return redirect("accounts:verification_pending")
             return redirect("dashboard:home")
         return super().dispatch(request, *args, **kwargs)
+
+    def post(self, request, *args, **kwargs):
+        try:
+            return super().post(request, *args, **kwargs)
+        except (DatabaseError, InterfaceError):
+            form = self.get_form()
+            form.add_error(
+                None,
+                _(
+                    "Database is unavailable or migrations are pending. "
+                    "Verify DATABASE_URL and run manage.py migrate."
+                ),
+            )
+            return self.render_to_response(self.get_context_data(form=form), status=503)
 
     def form_valid(self, form):
         user = form.save()
