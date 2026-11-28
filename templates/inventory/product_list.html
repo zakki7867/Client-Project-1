@@ -5,7 +5,7 @@
 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
   <div>
     <h1 class="text-2xl font-bold text-slate-900">{% trans "Wholesale Inventory" %}</h1>
-    <p class="text-sm text-slate-500">{% trans "Wholesale footwear stock in Degen/Cartons with configurable pairs per Degen" %}</p>
+    <p class="text-sm text-slate-500">{% trans "Manage wholesale shoe stock across Product Name, Model No, Category, Carton, and Pairs" %}</p>
   </div>
   <div class="flex flex-wrap gap-2">
     <a href="{% url 'inventory:low_stock' %}" class="px-3.5 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm font-semibold">
@@ -29,7 +29,7 @@
 </div>
 
 <form method="get" hx-get="{% url 'inventory:product_list' %}" hx-target="#product-table-container" hx-trigger="keyup changed delay:300ms from:#search-input, change from:select" class="bg-white rounded-xl border border-slate-200 p-4 mb-4 grid grid-cols-1 sm:grid-cols-4 gap-3">
-  <input id="search-input" type="text" name="q" value="{{ request.GET.q }}" placeholder="{% trans 'Search product name, model no. (HA-11), SKU...' %}" class="sm:col-span-2" />
+  <input id="search-input" type="text" name="q" value="{{ request.GET.q }}" placeholder="{% trans 'Search Product Name, Model No (HA-11), Category, SKU...' %}" class="sm:col-span-2" />
   <select name="category">
     <option value="">{% trans "All Categories" %}</option>
     {% for c in categories %}

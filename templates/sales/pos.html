@@ -140,9 +140,21 @@
       </label>
       {% endif %}
 
-      <button id="pos-submit-btn" type="submit" class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-base">
-        {% trans "Issue Wholesale Invoice" %}
-      </button>
+      <input type="hidden" name="print_after_save" id="pos-print-after-save" value="0" />
+      <div class="flex flex-col sm:flex-row gap-2">
+        <button id="pos-submit-btn" type="submit" onclick="document.getElementById('pos-print-after-save').value='0'" class="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-base">
+          {% trans "Issue Wholesale Invoice" %}
+        </button>
+        <div class="flex gap-1.5">
+          <select name="print_format" class="px-2.5 py-3 border border-slate-300 rounded-lg text-sm bg-white text-slate-800" aria-label="{% trans 'Print Paper Format' %}">
+            <option value="a4">{% trans "A4" %}</option>
+            <option value="80mm">{% trans "80mm" %}</option>
+          </select>
+          <button id="pos-submit-print-btn" type="submit" onclick="document.getElementById('pos-print-after-save').value='1'" class="px-4 py-3 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-bold text-sm whitespace-nowrap">
+            {% trans "Issue & Print Bill" %}
+          </button>
+        </div>
+      </div>
     </form>
   </div>
 </div>

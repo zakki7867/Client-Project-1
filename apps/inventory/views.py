@@ -35,8 +35,14 @@ from .services import (
     import_products_from_file,
     record_stock_count,
     record_stock_movement,
+    set_variant_stock_levels,
     transfer_stock,
 )
+
+
+class _FormStockRollback(Exception):
+    """Sentinel exception to cleanly unwind transaction.atomic() before rendering form_invalid."""
+
 
 INVENTORY_READ_ROLES = (
     User.Role.OWNER,
@@ -67,6 +73,7 @@ class ProductListView(RoleRequiredMixin, ListView):
             qs = qs.filter(
                 Q(product__name__icontains=q)
                 | Q(product__style_code__icontains=q)
+                | Q(product__category__name__icontains=q)
                 | Q(sku__icontains=q)
                 | Q(barcode__icontains=q)
                 | Q(color__icontains=q)
@@ -108,33 +115,38 @@ class ProductCreateView(RoleRequiredMixin, CreateView):
         cd = form.cleaned_data
         cost_price = cd.get("cost_price")
         wholesale_price = cd.get("wholesale_price")
-        if cost_price is not None or wholesale_price is not None or (cd.get("opening_stock") or 0) > 0:
-            variant = ProductVariant.objects.create(
-                product=self.object,
-                size=cd.get("initial_size") or "Assorted",
-                color=cd.get("initial_color") or "Standard",
-                sku=(cd.get("initial_sku") or "").strip(),
-                cost_price=cost_price or 0,
-                wholesale_price=wholesale_price or 0,
-                reorder_level=cd.get("reorder_level") if cd.get("reorder_level") is not None else 10,
+        opening_cartons = int(cd.get("opening_stock") or 0)
+        opening_pairs = cd.get("opening_pairs")
+        variant = ProductVariant.objects.create(
+            product=self.object,
+            size=cd.get("initial_size") or "Assorted",
+            color=cd.get("initial_color") or "Standard",
+            sku=(cd.get("initial_sku") or "").strip(),
+            cost_price=cost_price or 0,
+            wholesale_price=wholesale_price or 0,
+            reorder_level=cd.get("reorder_level") if cd.get("reorder_level") is not None else 10,
+        )
+        if opening_cartons > 0 or (opening_pairs is not None and int(opening_pairs) > 0):
+            record_stock_movement(
+                variant=variant,
+                location=StoreLocation.get_default(),
+                movement_type=StockMovement.MovementType.OPENING_STOCK,
+                quantity=opening_cartons,
+                pair_quantity=int(opening_pairs) if opening_pairs is not None else None,
+                reference=f"INIT:{self.object.style_code or variant.sku}",
+                reason="Initial Opening Stock (Carton / Pairs)",
+                user=self.request.user,
+                request=self.request,
             )
-            opening = cd.get("opening_stock") or 0
-            if opening > 0:
-                record_stock_movement(
-                    variant=variant,
-                    location=StoreLocation.get_default(),
-                    movement_type=StockMovement.MovementType.OPENING_STOCK,
-                    quantity=opening,
-                    reference=f"INIT:{self.object.style_code or variant.sku}",
-                    reason="Initial Opening Stock (Degen)",
-                    user=self.request.user,
-                    request=self.request,
-                )
         log_audit(
             user=self.request.user,
             action=AuditLog.Action.CREATE,
             instance=self.object,
-            changes={"name": self.object.name, "style_code": self.object.style_code, "units_per_degen": self.object.units_per_degen},
+            changes={
+                "name": self.object.name,
+                "style_code": self.object.style_code,
+                "units_per_degen": self.object.units_per_degen,
+            },
             request=self.request,
             notes="Created wholesale product",
         )
@@ -151,22 +163,63 @@ class ProductUpdateView(RoleRequiredMixin, UpdateView):
     def get_success_url(self):
         return reverse("inventory:product_detail", kwargs={"pk": self.object.pk})
 
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["variants"] = self.object.variants.with_stock()
+        return ctx
+
     def form_valid(self, form):
-        resp = super().form_valid(form)
-        log_audit(
-            user=self.request.user,
-            action=AuditLog.Action.UPDATE,
-            instance=self.object,
-            changes={"name": self.object.name, "status": self.object.status},
-            request=self.request,
-            notes="Updated product",
-        )
-        messages.success(self.request, f"Product '{self.object.name}' updated.")
-        return resp
+        try:
+            with transaction.atomic():
+                resp = super().form_valid(form)
+                cd = form.cleaned_data
+                variants = list(self.object.variants.with_stock())
+                if len(variants) == 1 and ("carton_stock" in cd or "pairs_stock" in cd):
+                    var = variants[0]
+                    raw_c = cd.get("carton_stock")
+                    raw_p = cd.get("pairs_stock")
+                    if raw_c is not None or raw_p is not None:
+                        target_c = int(raw_c) if raw_c is not None else var.current_stock
+                        if raw_p is not None:
+                            target_p = int(raw_p)
+                        else:
+                            target_p = target_c * self.object.units_per_degen
+                        try:
+                            set_variant_stock_levels(
+                                variant=var,
+                                target_cartons=target_c,
+                                target_pairs=target_p,
+                                reason="Product edit stock update",
+                                user=self.request.user,
+                                request=self.request,
+                            )
+                        except (InsufficientStockError, ValidationError) as exc:
+                            form.add_error(None, str(exc))
+                            raise _FormStockRollback() from exc
+                log_audit(
+                    user=self.request.user,
+                    action=AuditLog.Action.UPDATE,
+                    instance=self.object,
+                    changes={
+                        "name": self.object.name,
+                        "style_code": self.object.style_code,
+                        "status": self.object.status,
+                    },
+                    request=self.request,
+                    notes="Updated product",
+                )
+                messages.success(self.request, f"Product '{self.object.name}' updated.")
+                return resp
+        except _FormStockRollback:
+            self.object = self.get_object()
+            return self.form_invalid(form)
 
 
 class ProductSoftDeleteView(RoleRequiredMixin, View):
     allowed_roles = INVENTORY_WRITE_ROLES
+
+    def get(self, request, pk):
+        return redirect("inventory:product_list")
 
     def post(self, request, pk):
         product = get_object_or_404(Product, pk=pk)
@@ -193,22 +246,45 @@ class ProductDetailView(RoleRequiredMixin, DetailView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         ctx["variants"] = self.object.variants.with_stock().prefetch_related("location_balances__location")
-        ctx["variant_form"] = ProductVariantForm()
+        ctx["variant_form"] = ProductVariantForm(product=self.object)
         return ctx
 
 
 class VariantCreateView(RoleRequiredMixin, View):
     allowed_roles = INVENTORY_WRITE_ROLES
 
+    def get(self, request, product_pk):
+        return redirect("inventory:product_detail", pk=product_pk)
+
     def post(self, request, product_pk):
         product = get_object_or_404(Product, pk=product_pk)
-        form = ProductVariantForm(request.POST)
+        form = ProductVariantForm(request.POST, product=product)
         if form.is_valid():
+            cd = form.cleaned_data
             variant = form.save(commit=False)
             variant.product = product
             try:
-                variant.full_clean()
-                variant.save()
+                with transaction.atomic():
+                    new_model = (cd.get("model_no") or "").strip()
+                    if new_model and new_model != product.style_code:
+                        product.style_code = new_model
+                        product.save(update_fields=["style_code", "updated_at"])
+                    variant.full_clean()
+                    variant.save()
+                    c_qty = int(cd.get("carton_stock") or 0)
+                    p_qty = cd.get("pairs_stock")
+                    if c_qty > 0 or (p_qty is not None and int(p_qty) > 0):
+                        record_stock_movement(
+                            variant=variant,
+                            location=StoreLocation.get_default(),
+                            movement_type=StockMovement.MovementType.OPENING_STOCK,
+                            quantity=c_qty,
+                            pair_quantity=int(p_qty) if p_qty is not None else None,
+                            reference=f"INIT:{variant.sku}",
+                            reason="Initial Variant Stock (Carton / Pairs)",
+                            user=request.user,
+                            request=request,
+                        )
                 log_audit(
                     user=request.user,
                     action=AuditLog.Action.CREATE,
@@ -219,7 +295,7 @@ class VariantCreateView(RoleRequiredMixin, View):
                 )
                 messages.success(request, f"Variant '{variant.sku}' added.")
                 return redirect("inventory:product_detail", pk=product.pk)
-            except ValidationError as exc:
+            except (InsufficientStockError, ValidationError) as exc:
                 form.add_error(None, exc)
         variants = product.variants.with_stock()
         return render(
@@ -235,25 +311,65 @@ class VariantUpdateView(RoleRequiredMixin, UpdateView):
     form_class = ProductVariantForm
     template_name = "inventory/variant_form.html"
 
+    def get_queryset(self):
+        return ProductVariant.objects.select_related("product", "product__category").with_stock()
+
     def get_success_url(self):
         return reverse("inventory:product_detail", kwargs={"pk": self.object.product_id})
 
     def form_valid(self, form):
-        resp = super().form_valid(form)
-        log_audit(
-            user=self.request.user,
-            action=AuditLog.Action.UPDATE,
-            instance=self.object,
-            changes={"sku": self.object.sku, "wholesale_price": self.object.wholesale_price},
-            request=self.request,
-            notes="Updated variant",
-        )
-        messages.success(self.request, f"Variant '{self.object.sku}' updated.")
-        return resp
+        try:
+            with transaction.atomic():
+                resp = super().form_valid(form)
+                cd = form.cleaned_data
+                new_model = (cd.get("model_no") or "").strip()
+                if new_model and new_model != self.object.product.style_code:
+                    self.object.product.style_code = new_model
+                    self.object.product.save(update_fields=["style_code", "updated_at"])
+
+                raw_c = cd.get("carton_stock")
+                raw_p = cd.get("pairs_stock")
+                if raw_c is not None or raw_p is not None:
+                    curr_c = self.object.current_stock
+                    target_c = int(raw_c) if raw_c is not None else curr_c
+                    if raw_p is not None:
+                        target_p = int(raw_p)
+                    else:
+                        target_p = target_c * self.object.units_per_degen
+                    try:
+                        set_variant_stock_levels(
+                            variant=self.object,
+                            target_cartons=target_c,
+                            target_pairs=target_p,
+                            reason="Variant edit stock update",
+                            user=self.request.user,
+                            request=self.request,
+                        )
+                    except (InsufficientStockError, ValidationError) as exc:
+                        form.add_error(None, str(exc))
+                        raise _FormStockRollback() from exc
+
+                log_audit(
+                    user=self.request.user,
+                    action=AuditLog.Action.UPDATE,
+                    instance=self.object,
+                    changes={"sku": self.object.sku, "wholesale_price": self.object.wholesale_price},
+                    request=self.request,
+                    notes="Updated variant",
+                )
+                messages.success(self.request, f"Variant '{self.object.sku}' updated.")
+                return resp
+        except _FormStockRollback:
+            self.object = self.get_object()
+            return self.form_invalid(form)
 
 
 class VariantSoftDeleteView(RoleRequiredMixin, View):
     allowed_roles = INVENTORY_WRITE_ROLES
+
+    def get(self, request, pk):
+        variant = get_object_or_404(ProductVariant, pk=pk)
+        return redirect("inventory:product_detail", pk=variant.product_id)
 
     def post(self, request, pk):
         variant = get_object_or_404(ProductVariant, pk=pk)
@@ -297,7 +413,15 @@ class StockMovementCreateView(RoleRequiredMixin, View):
             initial["variant"] = variant_id
         form = StockMovementForm(initial=initial)
         recent = StockMovement.objects.select_related("variant", "variant__product", "user", "location")[:25]
-        return render(request, self.template_name, {"form": form, "recent_movements": recent})
+        units_map = {
+            v.pk: v.units_per_degen
+            for v in ProductVariant.objects.select_related("product").only("id", "product__units_per_degen")
+        }
+        return render(
+            request,
+            self.template_name,
+            {"form": form, "recent_movements": recent, "variant_units_map": units_map},
+        )
 
     def post(self, request):
         form = StockMovementForm(request.POST)
@@ -309,6 +433,7 @@ class StockMovementCreateView(RoleRequiredMixin, View):
                     location=cd["location"],
                     movement_type=cd["movement_type"],
                     quantity=cd["quantity"],
+                    pair_quantity=cd.get("pair_quantity"),
                     direction=cd.get("direction") or None,
                     reference=cd.get("reference", ""),
                     reason=cd.get("reason", ""),
@@ -321,7 +446,15 @@ class StockMovementCreateView(RoleRequiredMixin, View):
             except (InsufficientStockError, ValidationError) as exc:
                 form.add_error(None, str(exc))
         recent = StockMovement.objects.select_related("variant", "variant__product", "user", "location")[:25]
-        return render(request, self.template_name, {"form": form, "recent_movements": recent})
+        units_map = {
+            v.pk: v.units_per_degen
+            for v in ProductVariant.objects.select_related("product").only("id", "product__units_per_degen")
+        }
+        return render(
+            request,
+            self.template_name,
+            {"form": form, "recent_movements": recent, "variant_units_map": units_map},
+        )
 
 
 class StockTransferListCreateView(RoleRequiredMixin, View):
@@ -427,7 +560,7 @@ class LowStockListView(RoleRequiredMixin, ListView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx["low_count"] = get_low_stock_variants().filter(calculated_stock__gt=0).count()
+        ctx["low_count"] = get_low_stock_variants().filter(Q(calculated_stock__gt=0) | Q(calculated_pairs__gt=0)).count()
         ctx["out_count"] = get_out_of_stock_variants().count()
         return ctx
 

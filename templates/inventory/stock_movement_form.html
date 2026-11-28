@@ -26,17 +26,17 @@
   </div>
 
   <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
-    <div class="px-4 py-3 border-b border-slate-200 font-semibold text-slate-800">{% trans "Stock Movement History (Degen)" %}</div>
+    <div class="px-4 py-3 border-b border-slate-200 font-semibold text-slate-800">{% trans "Stock Movement History (Carton / Pairs)" %}</div>
     <table class="w-full text-left text-sm">
       <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
         <tr>
           <th class="px-3 py-3 font-semibold">{% trans "Date & Time" %}</th>
-          <th class="px-3 py-3 font-semibold">{% trans "Product / Model" %}</th>
+          <th class="px-3 py-3 font-semibold">{% trans "Product / Model No" %}</th>
           <th class="px-3 py-3 font-semibold">{% trans "Movement Type" %}</th>
-          <th class="px-3 py-3 font-semibold text-right">{% trans "Added" %}</th>
-          <th class="px-3 py-3 font-semibold text-right">{% trans "Removed" %}</th>
+          <th class="px-3 py-3 font-semibold text-right">{% trans "Added (C/P)" %}</th>
+          <th class="px-3 py-3 font-semibold text-right">{% trans "Removed (C/P)" %}</th>
           <th class="px-3 py-3 font-semibold text-right">{% trans "Prev" %}</th>
-          <th class="px-3 py-3 font-semibold text-right">{% trans "New" %}</th>
+          <th class="px-3 py-3 font-semibold text-right">{% trans "New (Carton / Pairs)" %}</th>
           <th class="px-3 py-3 font-semibold">{% trans "Ref / Reason" %}</th>
           <th class="px-3 py-3 font-semibold">{% trans "User" %}</th>
         </tr>
@@ -50,10 +50,10 @@
             <div class="font-mono text-slate-400">{{ m.variant.product.style_code|default:m.variant.sku }}</div>
           </td>
           <td class="px-3 py-3 text-xs">{{ m.get_movement_type_display }}</td>
-          <td class="px-3 py-3 text-right font-semibold text-emerald-700">{% if m.quantity_added %}+{{ m.quantity_added }}{% else %}—{% endif %}</td>
-          <td class="px-3 py-3 text-right font-semibold text-rose-700">{% if m.quantity_removed %}-{{ m.quantity_removed }}{% else %}—{% endif %}</td>
-          <td class="px-3 py-3 text-right text-slate-500">{{ m.previous_stock }}</td>
-          <td class="px-3 py-3 text-right font-bold text-slate-900">{{ m.new_stock }}</td>
+          <td class="px-3 py-3 text-right font-semibold text-emerald-700 whitespace-nowrap">{% if m.quantity_added or m.pairs_added %}+{{ m.quantity_added }} C / +{{ m.pairs_added }} P{% else %}—{% endif %}</td>
+          <td class="px-3 py-3 text-right font-semibold text-rose-700 whitespace-nowrap">{% if m.quantity_removed or m.pairs_removed %}-{{ m.quantity_removed }} C / -{{ m.pairs_removed }} P{% else %}—{% endif %}</td>
+          <td class="px-3 py-3 text-right text-slate-500 whitespace-nowrap">{{ m.previous_stock }} C / {{ m.previous_pairs }} P</td>
+          <td class="px-3 py-3 text-right font-bold text-slate-900 whitespace-nowrap">{{ m.new_stock }} C / {{ m.new_pairs }} P</td>
           <td class="px-3 py-3 text-xs text-slate-600">{{ m.reference }}{% if m.reason %} &middot; {{ m.reason }}{% endif %}</td>
           <td class="px-3 py-3 text-xs">{{ m.user.username }}</td>
         </tr>
@@ -64,4 +64,25 @@
     </table>
   </div>
 </div>
+{{ variant_units_map|json_script:"variant-units-map" }}
+<script>
+(function() {
+  const mapEl = document.getElementById("variant-units-map");
+  const varEl = document.getElementById("id_variant");
+  const cartonEl = document.getElementById("id_quantity");
+  const pairsEl = document.getElementById("id_pair_quantity");
+  if (!mapEl || !varEl || !cartonEl || !pairsEl) return;
+  const unitsMap = JSON.parse(mapEl.textContent || "{}");
+  let manualPairs = false;
+  pairsEl.addEventListener("input", () => { manualPairs = pairsEl.value.trim() !== ""; });
+  function syncPairs() {
+    if (manualPairs) return;
+    const cartons = parseInt(cartonEl.value || "0", 10);
+    const ppc = Math.max(parseInt(unitsMap[varEl.value] || "24", 10), 1);
+    pairsEl.value = (!Number.isNaN(cartons) && cartons > 0) ? String(cartons * ppc) : "";
+  }
+  cartonEl.addEventListener("input", () => { manualPairs = false; syncPairs(); });
+  varEl.addEventListener("change", () => { if (!manualPairs) syncPairs(); });
+})();
+</script>
 {% endblock %}

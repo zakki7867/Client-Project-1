@@ -5,7 +5,7 @@
 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
   <div>
     <h1 class="text-2xl font-bold text-slate-900">{{ variant.product.name }} — {{ variant.color }} ({{ variant.size }})</h1>
-    <p class="text-sm text-slate-500">{% trans "Model No.:" %} <span class="font-mono font-semibold">{{ variant.product.style_code|default:variant.sku }}</span> &middot; SKU: <span class="font-mono font-semibold">{{ variant.sku }}</span> &middot; {% trans "Current Stock:" %} <span class="font-bold text-slate-900">{{ variant.current_stock }} Degen ({{ variant.current_pairs }} {% trans "pairs" %})</span></p>
+    <p class="text-sm text-slate-500">{% trans "Model No:" %} <span class="font-mono font-semibold">{{ variant.product.style_code|default:variant.sku }}</span> &middot; {% trans "Category:" %} <strong>{{ variant.product.category.name }}</strong> &middot; {% trans "Current Stock:" %} <span class="font-bold text-slate-900">{{ variant.current_stock }} {% trans "Carton" %} ({{ variant.current_pairs }} {% trans "Pairs" %})</span></p>
   </div>
   <div class="flex gap-2">
     <a href="{% url 'inventory:product_detail' variant.product_id %}" class="px-3.5 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">{% trans "Back to Product" %}</a>
@@ -21,10 +21,10 @@
       <tr>
         <th class="px-4 py-3 font-semibold">{% trans "Date & Time" %}</th>
         <th class="px-4 py-3 font-semibold">{% trans "Movement Type" %}</th>
-        <th class="px-4 py-3 font-semibold text-right">{% trans "Added" %}</th>
-        <th class="px-4 py-3 font-semibold text-right">{% trans "Removed" %}</th>
-        <th class="px-4 py-3 font-semibold text-right">{% trans "Prev Stock" %}</th>
-        <th class="px-4 py-3 font-semibold text-right">{% trans "New Stock" %}</th>
+          <th class="px-4 py-3 font-semibold text-right">{% trans "Added (C/P)" %}</th>
+          <th class="px-4 py-3 font-semibold text-right">{% trans "Removed (C/P)" %}</th>
+          <th class="px-4 py-3 font-semibold text-right">{% trans "Prev (C/P)" %}</th>
+          <th class="px-4 py-3 font-semibold text-right">{% trans "New (C/P)" %}</th>
         <th class="px-4 py-3 font-semibold">{% trans "Reference" %}</th>
         <th class="px-4 py-3 font-semibold">{% trans "Reason" %}</th>
         <th class="px-4 py-3 font-semibold">{% trans "User" %}</th>
@@ -35,10 +35,10 @@
       <tr class="hover:bg-slate-50">
         <td class="px-4 py-3 whitespace-nowrap text-slate-600">{{ m.created_at|date:"Y-m-d H:i" }}</td>
         <td class="px-4 py-3 font-medium">{{ m.get_movement_type_display }}</td>
-        <td class="px-4 py-3 text-right font-semibold text-emerald-700">{% if m.quantity_added %}+{{ m.quantity_added }}{% else %}—{% endif %}</td>
-        <td class="px-4 py-3 text-right font-semibold text-rose-700">{% if m.quantity_removed %}-{{ m.quantity_removed }}{% else %}—{% endif %}</td>
-        <td class="px-4 py-3 text-right text-slate-500">{{ m.previous_stock }}</td>
-        <td class="px-4 py-3 text-right font-bold text-slate-900">{{ m.new_stock }}</td>
+        <td class="px-4 py-3 text-right font-semibold text-emerald-700 whitespace-nowrap">{% if m.quantity_added or m.pairs_added %}+{{ m.quantity_added }} C / +{{ m.pairs_added }} P{% else %}—{% endif %}</td>
+        <td class="px-4 py-3 text-right font-semibold text-rose-700 whitespace-nowrap">{% if m.quantity_removed or m.pairs_removed %}-{{ m.quantity_removed }} C / -{{ m.pairs_removed }} P{% else %}—{% endif %}</td>
+        <td class="px-4 py-3 text-right text-slate-500 whitespace-nowrap">{{ m.previous_stock }} C / {{ m.previous_pairs }} P</td>
+        <td class="px-4 py-3 text-right font-bold text-slate-900 whitespace-nowrap">{{ m.new_stock }} C / {{ m.new_pairs }} P</td>
         <td class="px-4 py-3 font-mono text-xs">{{ m.reference|default:"—" }}</td>
         <td class="px-4 py-3 text-slate-600">{{ m.reason|default:m.notes|default:"—" }}</td>
         <td class="px-4 py-3">{{ m.user.username }}</td>

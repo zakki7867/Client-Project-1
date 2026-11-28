@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -136,6 +137,12 @@ class StoreSettings(TimeStampedModel):
         default="Received the above goods in good condition and I agree to pay the amount at the time of request.",
     )
     default_credit_days = models.PositiveIntegerField(default=30)
+    default_pairs_per_carton = models.PositiveIntegerField(
+        default=24,
+        validators=[MinValueValidator(1)],
+        verbose_name="Default Pairs per Carton",
+        help_text="Default number of pairs in 1 Carton / Degen when adding new shoe products (can be overridden per product).",
+    )
 
     class Meta:
         verbose_name = "Store Settings"

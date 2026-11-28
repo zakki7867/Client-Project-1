@@ -9,15 +9,15 @@
   class="pos-result-item w-full text-left p-3 rounded-lg border border-slate-200 hover:border-sky-500 hover:bg-sky-50 transition flex items-center justify-between gap-2"
 >
   <div>
-    <div class="font-semibold text-sm text-slate-900">{{ v.product.name }} {% if v.product.style_code %}<span class="font-mono text-xs text-sky-700">[{{ v.product.style_code }}]</span>{% endif %}</div>
+    <div class="font-semibold text-sm text-slate-900">{{ v.product.name }} {% if v.product.style_code %}<span class="font-mono text-xs text-sky-700">[{% trans "Model:" %} {{ v.product.style_code }}]</span>{% endif %}</div>
     <div class="text-xs text-slate-500">
-      {{ v.color }} &middot; {{ v.size }} &middot; <span class="font-mono">{{ v.sku }}</span> &middot; {{ v.units_per_degen }} {% trans "pairs/degen" %}
+      {% if v.product.category %}{{ v.product.category.name }} &middot; {% endif %}{{ v.color }} &middot; {{ v.size }} &middot; <span class="font-mono">{{ v.sku }}</span> &middot; {{ v.units_per_degen }} {% trans "pairs/carton" %}
     </div>
   </div>
   <div class="text-right shrink-0">
-    <div class="text-xs font-bold text-slate-900">{{ store_settings.currency_symbol|default:"KD" }} {{ v.wholesale_price }} / {% trans "Degen" %}</div>
+    <div class="text-xs font-bold text-slate-900">{{ store_settings.currency_symbol|default:"KD" }} {{ v.wholesale_price }} / {% trans "Carton" %}</div>
     <div class="text-xs {% if v.is_out_of_stock %}text-rose-600 font-bold{% elif v.is_low_stock %}text-amber-700 font-semibold{% else %}text-emerald-700{% endif %}">
-      {% trans "Stock:" %} {{ v.current_stock }} {% trans "Degen" %}
+      {{ v.carton_stock }} {% trans "Carton" %} &middot; {{ v.pairs_stock }} {% trans "Pairs" %}
     </div>
   </div>
 </button>

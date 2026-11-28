@@ -70,7 +70,7 @@ class Product(SoftDeleteModel):
         max_length=50,
         blank=True,
         db_index=True,
-        verbose_name="Model / Product No.",
+        verbose_name="Model No",
         help_text="Model or article number (e.g., HA-11, HA-02).",
     )
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="products")
@@ -79,8 +79,8 @@ class Product(SoftDeleteModel):
     units_per_degen = models.PositiveIntegerField(
         default=24,
         validators=[MinValueValidator(1)],
-        verbose_name="Units per Degen (Pairs)",
-        help_text="Number of shoe pairs in 1 Degen / Carton for this product (e.g., 12, 24).",
+        verbose_name="Pairs per Carton (Degen)",
+        help_text="Configurable number of shoe pairs in 1 Carton / Degen for this product (e.g., 12, 24).",
     )
     unit = models.CharField(max_length=20, default="DEGEN")
     image = models.ImageField(upload_to="products/", blank=True, null=True, validators=[validate_image_upload])
@@ -97,14 +97,15 @@ class Product(SoftDeleteModel):
 class ProductVariantQuerySet(SoftDeleteQuerySet):
     def with_stock(self):
         return self.annotate(
-            calculated_stock=Coalesce(Sum("stock_movements__signed_quantity"), Value(0))
+            calculated_stock=Coalesce(Sum("stock_movements__signed_quantity"), Value(0)),
+            calculated_pairs=Coalesce(Sum("stock_movements__signed_pair_quantity"), Value(0)),
         )
 
     def low_stock(self):
         return self.with_stock().filter(calculated_stock__lte=F("reorder_level"))
 
     def out_of_stock(self):
-        return self.with_stock().filter(calculated_stock__lte=0)
+        return self.with_stock().filter(calculated_stock__lte=0, calculated_pairs__lte=0)
 
 
 class ActiveVariantManager(models.Manager):
@@ -189,6 +190,10 @@ class ProductVariant(SoftDeleteModel):
         return f"{self.product.name}{model_ref} — {self.color} / {self.size} ({self.sku})"
 
     @property
+    def model_no(self) -> str:
+        return self.product.style_code
+
+    @property
     def units_per_degen(self) -> int:
         return int(self.product.units_per_degen or 1)
 
@@ -200,8 +205,19 @@ class ProductVariant(SoftDeleteModel):
         return int(total or 0)
 
     @property
+    def carton_stock(self) -> int:
+        return self.current_stock
+
+    @property
     def current_pairs(self) -> int:
-        return self.current_stock * self.units_per_degen
+        if hasattr(self, "calculated_pairs") and self.calculated_pairs is not None:
+            return int(self.calculated_pairs)
+        total = self.stock_movements.aggregate(total=Coalesce(Sum("signed_pair_quantity"), Value(0)))["total"]
+        return int(total or 0)
+
+    @property
+    def pairs_stock(self) -> int:
+        return self.current_pairs
 
     def current_stock_at(self, location: StoreLocation | None = None) -> int:
         if location is None:
@@ -214,9 +230,20 @@ class ProductVariant(SoftDeleteModel):
         )["total"]
         return int(total or 0)
 
+    def current_pairs_at(self, location: StoreLocation | None = None) -> int:
+        if location is None:
+            return self.current_pairs
+        bal = self.location_balances.filter(location=location).first()
+        if bal is not None:
+            return int(bal.pair_quantity)
+        total = self.stock_movements.filter(location=location).aggregate(
+            total=Coalesce(Sum("signed_pair_quantity"), Value(0))
+        )["total"]
+        return int(total or 0)
+
     @property
     def is_out_of_stock(self) -> bool:
-        return self.current_stock <= 0
+        return self.current_stock <= 0 and self.current_pairs <= 0
 
     @property
     def is_low_stock(self) -> bool:
@@ -229,6 +256,7 @@ class StockBalance(TimeStampedModel):
     variant = models.ForeignKey(ProductVariant, on_delete=models.PROTECT, related_name="location_balances")
     location = models.ForeignKey(StoreLocation, on_delete=models.PROTECT, related_name="stock_balances")
     quantity = models.IntegerField(default=0)
+    pair_quantity = models.IntegerField(default=0)
 
     class Meta:
         unique_together = [("variant", "location")]
@@ -283,10 +311,14 @@ class StockMovement(models.Model):
     )
     movement_type = models.CharField(max_length=25, choices=MovementType.choices, db_index=True)
     direction = models.CharField(max_length=5, choices=Direction.choices, default=Direction.IN)
-    quantity = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    quantity = models.PositiveIntegerField(default=0)
     signed_quantity = models.IntegerField(editable=False)
     previous_stock = models.IntegerField(default=0)
     new_stock = models.IntegerField(default=0)
+    pair_quantity = models.PositiveIntegerField(default=0)
+    signed_pair_quantity = models.IntegerField(default=0, editable=False)
+    previous_pairs = models.IntegerField(default=0)
+    new_pairs = models.IntegerField(default=0)
     reference = models.CharField(max_length=120, blank=True, db_index=True)
     reason = models.CharField(max_length=120, blank=True)
     notes = models.TextField(blank=True)
@@ -301,6 +333,14 @@ class StockMovement(models.Model):
     def quantity_removed(self) -> int:
         return self.quantity if self.direction == self.Direction.OUT else 0
 
+    @property
+    def pairs_added(self) -> int:
+        return self.pair_quantity if self.direction == self.Direction.IN else 0
+
+    @property
+    def pairs_removed(self) -> int:
+        return self.pair_quantity if self.direction == self.Direction.OUT else 0
+
     class Meta:
         ordering = ["-created_at", "-id"]
         indexes = [
@@ -314,8 +354,10 @@ class StockMovement(models.Model):
         return f"{self.variant.sku} {self.movement_type} {sign}{self.signed_quantity}"
 
     def clean(self):
-        if self.quantity is None or self.quantity <= 0:
-            raise ValidationError("Quantity must be greater than zero.")
+        qty = int(self.quantity or 0)
+        pqty = int(self.pair_quantity or 0)
+        if qty < 0 or pqty < 0 or (qty == 0 and pqty == 0):
+            raise ValidationError("Carton or Pairs quantity must be greater than zero.")
         if self.location_id is None:
             self.location = StoreLocation.get_default()
         if self.movement_type in self.INBOUND_TYPES:
@@ -325,7 +367,8 @@ class StockMovement(models.Model):
         elif self.movement_type == self.MovementType.ADJUSTMENT:
             if self.direction not in (self.Direction.IN, self.Direction.OUT):
                 raise ValidationError("Adjustment must specify IN or OUT direction.")
-        self.signed_quantity = self.quantity if self.direction == self.Direction.IN else -self.quantity
+        self.signed_quantity = qty if self.direction == self.Direction.IN else -qty
+        self.signed_pair_quantity = pqty if self.direction == self.Direction.IN else -pqty
 
     def save(self, *args, **kwargs):
         if self.pk is not None:

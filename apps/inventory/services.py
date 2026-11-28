@@ -36,8 +36,9 @@ def record_stock_movement(
     *,
     variant: ProductVariant,
     movement_type: str,
-    quantity: int,
+    quantity: int = 0,
     user,
+    pair_quantity: int | None = None,
     location: StoreLocation | None = None,
     direction: str | None = None,
     reference: str = "",
@@ -47,25 +48,34 @@ def record_stock_movement(
     allow_negative_override: bool = False,
 ) -> StockMovement:
     """
-    Atomically record a StockMovement and synchronize StockBalance after locking
-    the variant-location balance row and enforcing negative-stock policy.
+    Atomically record a StockMovement and synchronize StockBalance (Carton & Pairs)
+    after locking the variant-location balance row and enforcing negative-stock policy.
     """
-    if quantity <= 0:
-        raise ValidationError("Quantity must be a positive integer.")
-
+    carton_qty = int(quantity or 0)
     resolved_location = location or StoreLocation.get_default()
-    locked_variant = ProductVariant.all_objects.select_for_update().get(pk=variant.pk)
+    locked_variant = ProductVariant.all_objects.select_for_update().select_related("product").get(pk=variant.pk)
+    resolved_pairs = (
+        int(pair_quantity)
+        if pair_quantity is not None
+        else carton_qty * int(locked_variant.units_per_degen)
+    )
+
+    if carton_qty < 0 or resolved_pairs < 0 or (carton_qty == 0 and resolved_pairs == 0):
+        raise ValidationError("Carton or Pairs quantity must be a positive integer.")
+
     balance_obj, created = StockBalance.objects.get_or_create(
         variant=locked_variant,
         location=resolved_location,
-        defaults={"quantity": 0},
+        defaults={"quantity": 0, "pair_quantity": 0},
     )
     balance_obj = StockBalance.objects.select_for_update().get(pk=balance_obj.pk)
     if created:
-        existing_sum = locked_variant.stock_movements.filter(location=resolved_location).aggregate(
-            total=Coalesce(Sum("signed_quantity"), Value(0))
-        )["total"]
-        balance_obj.quantity = int(existing_sum)
+        agg = locked_variant.stock_movements.filter(location=resolved_location).aggregate(
+            total=Coalesce(Sum("signed_quantity"), Value(0)),
+            total_pairs=Coalesce(Sum("signed_pair_quantity"), Value(0)),
+        )
+        balance_obj.quantity = int(agg["total"])
+        balance_obj.pair_quantity = int(agg["total_pairs"])
 
     if movement_type in StockMovement.INBOUND_TYPES:
         resolved_direction = StockMovement.Direction.IN
@@ -78,16 +88,20 @@ def record_stock_movement(
     else:
         raise ValidationError(f"Unsupported movement type: {movement_type}")
 
-    delta = quantity if resolved_direction == StockMovement.Direction.IN else -quantity
+    delta = carton_qty if resolved_direction == StockMovement.Direction.IN else -carton_qty
+    pair_delta = resolved_pairs if resolved_direction == StockMovement.Direction.IN else -resolved_pairs
     previous_stock = int(balance_obj.quantity)
+    previous_pairs = int(balance_obj.pair_quantity)
     new_stock = previous_stock + delta
+    new_pairs = previous_pairs + pair_delta
 
-    if delta < 0 and not allow_negative_override:
+    if (delta < 0 or pair_delta < 0) and not allow_negative_override:
         store_settings = StoreSettings.get_settings()
-        if not store_settings.allow_negative_stock and new_stock < 0:
+        if not store_settings.allow_negative_stock and (new_stock < 0 or new_pairs < 0):
             raise InsufficientStockError(
                 f"Insufficient stock for {locked_variant.sku} at {resolved_location.code}: "
-                f"available {balance_obj.quantity} Degen, requested {quantity} Degen."
+                f"available {balance_obj.quantity} Carton ({balance_obj.pair_quantity} Pairs), "
+                f"requested {carton_qty} Carton ({resolved_pairs} Pairs)."
             )
 
     movement = StockMovement.objects.create(
@@ -95,9 +109,12 @@ def record_stock_movement(
         location=resolved_location,
         movement_type=movement_type,
         direction=resolved_direction,
-        quantity=quantity,
+        quantity=carton_qty,
         previous_stock=previous_stock,
         new_stock=new_stock,
+        pair_quantity=resolved_pairs,
+        previous_pairs=previous_pairs,
+        new_pairs=new_pairs,
         reference=reference,
         reason=reason,
         notes=notes,
@@ -105,7 +122,8 @@ def record_stock_movement(
     )
 
     balance_obj.quantity = new_stock
-    balance_obj.save(update_fields=["quantity", "updated_at"])
+    balance_obj.pair_quantity = new_pairs
+    balance_obj.save(update_fields=["quantity", "pair_quantity", "updated_at"])
 
     if movement_type in (
         StockMovement.MovementType.ADJUSTMENT,
@@ -122,6 +140,7 @@ def record_stock_movement(
                 "location": resolved_location.code,
                 "movement_type": movement_type,
                 "signed_quantity": movement.signed_quantity,
+                "signed_pair_quantity": movement.signed_pair_quantity,
                 "reference": reference,
                 "reason": reason,
             },
@@ -130,6 +149,92 @@ def record_stock_movement(
         )
 
     return movement
+
+
+@transaction.atomic
+def set_variant_stock_levels(
+    *,
+    variant: ProductVariant,
+    target_cartons: int,
+    target_pairs: int,
+    user,
+    location: StoreLocation | None = None,
+    reason: str = "Direct Stock Update (Carton / Pairs)",
+    request=None,
+) -> list[StockMovement]:
+    """Adjust a variant's Carton and Pairs stock to exact target values via audited movements."""
+    if target_cartons < 0 or target_pairs < 0:
+        raise ValidationError("Carton and Pairs quantities cannot be negative.")
+
+    resolved_loc = location or StoreLocation.get_default()
+    balance_obj, created = StockBalance.objects.get_or_create(
+        variant=variant,
+        location=resolved_loc,
+        defaults={"quantity": 0, "pair_quantity": 0},
+    )
+    balance_obj = StockBalance.objects.select_for_update().get(pk=balance_obj.pk)
+    if created:
+        agg = variant.stock_movements.filter(location=resolved_loc).aggregate(
+            total=Coalesce(Sum("signed_quantity"), Value(0)),
+            total_pairs=Coalesce(Sum("signed_pair_quantity"), Value(0)),
+        )
+        balance_obj.quantity = int(agg["total"])
+        balance_obj.pair_quantity = int(agg["total_pairs"])
+        balance_obj.save(update_fields=["quantity", "pair_quantity", "updated_at"])
+
+    delta_c = int(target_cartons) - int(balance_obj.quantity)
+    delta_p = int(target_pairs) - int(balance_obj.pair_quantity)
+    created_movements: list[StockMovement] = []
+
+    if delta_c == 0 and delta_p == 0:
+        return created_movements
+
+    if (delta_c >= 0 and delta_p >= 0) or (delta_c <= 0 and delta_p <= 0):
+        direction = StockMovement.Direction.IN if (delta_c > 0 or delta_p > 0) else StockMovement.Direction.OUT
+        created_movements.append(
+            record_stock_movement(
+                variant=variant,
+                location=resolved_loc,
+                movement_type=StockMovement.MovementType.ADJUSTMENT,
+                direction=direction,
+                quantity=abs(delta_c),
+                pair_quantity=abs(delta_p),
+                reason=reason,
+                user=user,
+                request=request,
+            )
+        )
+        return created_movements
+
+    if delta_c != 0:
+        created_movements.append(
+            record_stock_movement(
+                variant=variant,
+                location=resolved_loc,
+                movement_type=StockMovement.MovementType.ADJUSTMENT,
+                direction=StockMovement.Direction.IN if delta_c > 0 else StockMovement.Direction.OUT,
+                quantity=abs(delta_c),
+                pair_quantity=0,
+                reason=reason,
+                user=user,
+                request=request,
+            )
+        )
+    if delta_p != 0:
+        created_movements.append(
+            record_stock_movement(
+                variant=variant,
+                location=resolved_loc,
+                movement_type=StockMovement.MovementType.ADJUSTMENT,
+                direction=StockMovement.Direction.IN if delta_p > 0 else StockMovement.Direction.OUT,
+                quantity=0,
+                pair_quantity=abs(delta_p),
+                reason=reason,
+                user=user,
+                request=request,
+            )
+        )
+    return created_movements
 
 
 @transaction.atomic
@@ -309,17 +414,20 @@ def import_products_from_file(uploaded_file, user, location: StoreLocation | Non
         if not prod_name:
             raise ValidationError(f"Row {idx}: missing product name.")
 
+        default_ppc = StoreSettings.get_settings().default_pairs_per_carton
         try:
             cost = money_round(norm.get("cost") or norm.get("cost price") or "0")
             wholesale = money_round(norm.get("wholesale") or norm.get("wholesale price") or norm.get("selling price") or "0")
-            units_per_degen = int(float(norm.get("units per degen") or norm.get("units/degen") or 24))
+            units_per_degen = int(float(norm.get("units per degen") or norm.get("units/degen") or norm.get("pairs per carton") or default_ppc))
             reorder = int(float(norm.get("reorder level") or norm.get("reorder") or 10))
-            opening = int(float(norm.get("opening stock") or 0))
+            opening = int(float(norm.get("carton") or norm.get("cartons") or norm.get("opening stock") or 0))
+            raw_pairs = norm.get("pairs") or norm.get("opening pairs")
+            opening_pairs = int(float(raw_pairs)) if raw_pairs not in (None, "") else None
         except (InvalidOperation, ValueError) as exc:
             raise ValidationError(f"Row {idx}: invalid numeric value ({exc}).") from exc
 
-        if any(p < Decimal("0.00") for p in (cost, wholesale)) or units_per_degen < 1 or reorder < 0 or opening < 0:
-            raise ValidationError(f"Row {idx}: prices, units per degen, reorder level, and opening stock cannot be invalid.")
+        if any(p < Decimal("0.00") for p in (cost, wholesale)) or units_per_degen < 1 or reorder < 0 or opening < 0 or (opening_pairs is not None and opening_pairs < 0):
+            raise ValidationError(f"Row {idx}: prices, pairs per carton, reorder level, and opening stock cannot be invalid.")
 
         gender_val = (norm.get("gender") or "UNISEX").upper()
         if gender_val not in Product.Gender.values:
@@ -365,12 +473,13 @@ def import_products_from_file(uploaded_file, user, location: StoreLocation | Non
             )
             created_variants += 1
 
-        if opening > 0:
+        if opening > 0 or (opening_pairs or 0) > 0:
             record_stock_movement(
                 variant=variant,
                 location=loc,
                 movement_type=StockMovement.MovementType.OPENING_STOCK,
                 quantity=opening,
+                pair_quantity=opening_pairs,
                 reference="IMPORT",
                 reason="Catalog import opening stock",
                 user=user,

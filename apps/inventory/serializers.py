@@ -28,12 +28,15 @@ class StockBalanceSerializer(serializers.ModelSerializer):
 
 class ProductVariantSerializer(serializers.ModelSerializer):
     current_stock = serializers.IntegerField(read_only=True)
+    carton_stock = serializers.IntegerField(read_only=True)
     current_pairs = serializers.IntegerField(read_only=True)
+    pairs_stock = serializers.IntegerField(read_only=True)
     units_per_degen = serializers.IntegerField(read_only=True)
     is_low_stock = serializers.BooleanField(read_only=True)
     is_out_of_stock = serializers.BooleanField(read_only=True)
     product_name = serializers.CharField(source="product.name", read_only=True)
     model_no = serializers.CharField(source="product.style_code", read_only=True)
+    category_name = serializers.CharField(source="product.category.name", read_only=True)
     location_balances = StockBalanceSerializer(many=True, read_only=True)
 
     class Meta:
@@ -43,6 +46,7 @@ class ProductVariantSerializer(serializers.ModelSerializer):
             "product",
             "product_name",
             "model_no",
+            "category_name",
             "size",
             "color",
             "sku",
@@ -53,7 +57,9 @@ class ProductVariantSerializer(serializers.ModelSerializer):
             "reorder_level",
             "is_active",
             "current_stock",
+            "carton_stock",
             "current_pairs",
+            "pairs_stock",
             "is_low_stock",
             "is_out_of_stock",
             "location_balances",

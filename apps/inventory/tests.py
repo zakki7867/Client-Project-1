@@ -13,6 +13,7 @@ from apps.inventory.services import (
     import_products_from_file,
     record_stock_count,
     record_stock_movement,
+    set_variant_stock_levels,
     transfer_stock,
 )
 
@@ -234,3 +235,322 @@ def test_catalog_import_rejects_corrupted_xlsx_and_negative_prices(storekeeper_u
     neg_csv = b"Product,Brand,Category,Size,Color,Cost,Wholesale\nBadShoe,Marina,Loafers,42,Black,-10,50\n"
     with pytest.raises(ValidationError):
         import_products_from_file(SimpleUploadedFile("neg.csv", neg_csv, content_type="text/csv"), user=storekeeper_user)
+
+
+@pytest.mark.django_db
+def test_carton_and_pairs_crud_edit_search_and_configurable_conversion(client, owner_user, storekeeper_user, store_settings):
+    store_settings.default_pairs_per_carton = 12
+    store_settings.save()
+
+    cat_sandals = Category.objects.create(name="Wholesale Leather Sandals")
+    cat_boots = Category.objects.create(name="Winter Boots")
+    brand = Brand.objects.create(name="Marina Pro")
+    client.force_login(owner_user)
+
+    # 1. product_create defaults units_per_degen from StoreSettings.default_pairs_per_carton
+    get_create = client.get(reverse("inventory:product_create"))
+    assert get_create.status_code == 200
+    assert get_create.context["form"].fields["units_per_degen"].initial == 12
+
+    # 2. Creating with Carton=4 and blank Pairs computes 4 * 12 = 48 pairs without double counting
+    resp_create = client.post(
+        reverse("inventory:product_create"),
+        {
+            "name": "Cordova Sandal",
+            "style_code": "MS-901",
+            "category": cat_sandals.pk,
+            "brand": brand.pk,
+            "gender": Product.Gender.MEN,
+            "units_per_degen": "12",
+            "status": Product.Status.ACTIVE,
+            "initial_size": "40-44",
+            "initial_color": "Tan",
+            "initial_sku": "MS-901-TAN",
+            "cost_price": "14.000",
+            "wholesale_price": "20.000",
+            "reorder_level": "2",
+            "opening_stock": "4",
+            "opening_pairs": "",
+        },
+    )
+    assert resp_create.status_code == 302
+    prod = Product.objects.get(style_code="MS-901")
+    var = prod.variants.get(sku="MS-901-TAN")
+    assert var.carton_stock == 4
+    assert var.pairs_stock == 48
+    assert StockMovement.objects.filter(variant=var, movement_type=StockMovement.MovementType.OPENING_STOCK).count() == 1
+
+    # 3. Creating with explicit Carton=3 and Pairs=40 preserves both without multiplying twice
+    resp_create_explicit = client.post(
+        reverse("inventory:product_create"),
+        {
+            "name": "Desert Boot",
+            "style_code": "MS-902",
+            "category": cat_boots.pk,
+            "brand": brand.pk,
+            "gender": Product.Gender.MEN,
+            "units_per_degen": "18",
+            "status": Product.Status.ACTIVE,
+            "initial_size": "41-45",
+            "initial_color": "Brown",
+            "initial_sku": "MS-902-BRN",
+            "cost_price": "19.000",
+            "wholesale_price": "28.000",
+            "reorder_level": "3",
+            "opening_stock": "3",
+            "opening_pairs": "40",
+        },
+    )
+    assert resp_create_explicit.status_code == 302
+    var2 = ProductVariant.objects.get(sku="MS-902-BRN")
+    assert var2.carton_stock == 3
+    assert var2.pairs_stock == 40
+
+    # 4. Product list table renders requested columns and filters by Product Name, Model No, and Category
+    list_all = client.get(reverse("inventory:product_list"))
+    assert list_all.status_code == 200
+    html_all = list_all.content.decode()
+    for col in ("Product Name", "Model No", "Category", "Carton", "Pairs"):
+        assert col in html_all
+
+    list_by_cat = client.get(reverse("inventory:product_list") + "?q=Wholesale Leather Sandals")
+    html_cat = list_by_cat.content.decode()
+    assert "Cordova Sandal" in html_cat
+    assert "Desert Boot" not in html_cat
+
+    # 5. Editing Product updates Model No, Carton, and Pairs via audited StockMovement
+    client.force_login(storekeeper_user)
+    resp_prod_edit = client.post(
+        reverse("inventory:product_edit", args=[prod.pk]),
+        {
+            "name": "Cordova Sandal V2",
+            "style_code": "MS-901-R",
+            "category": cat_sandals.pk,
+            "brand": brand.pk,
+            "gender": Product.Gender.MEN,
+            "units_per_degen": "12",
+            "status": Product.Status.ACTIVE,
+            "carton_stock": "7",
+            "pairs_stock": "80",
+        },
+    )
+    assert resp_prod_edit.status_code == 302
+    prod.refresh_from_db()
+    assert prod.name == "Cordova Sandal V2"
+    assert prod.style_code == "MS-901-R"
+    assert var.carton_stock == 7
+    assert var.pairs_stock == 80
+
+    # 6. Editing Variant updates Model No, Carton, and Pairs cleanly and rejects negative quantities
+    resp_var_edit = client.post(
+        reverse("inventory:variant_edit", args=[var.pk]),
+        {
+            "model_no": "MS-901-FINAL",
+            "size": "40-44",
+            "color": "Tan",
+            "sku": "MS-901-TAN",
+            "barcode": "",
+            "cost_price": "14.000",
+            "wholesale_price": "20.000",
+            "reorder_level": "2",
+            "is_active": "on",
+            "carton_stock": "5",
+            "pairs_stock": "62",
+        },
+    )
+    assert resp_var_edit.status_code == 302
+    prod.refresh_from_db()
+    assert prod.style_code == "MS-901-FINAL"
+    assert var.carton_stock == 5
+    assert var.pairs_stock == 62
+
+    bad_neg = client.post(
+        reverse("inventory:variant_edit", args=[var.pk]),
+        {
+            "model_no": "MS-901-FINAL",
+            "size": "40-44",
+            "color": "Tan",
+            "sku": "MS-901-TAN",
+            "barcode": "",
+            "cost_price": "14.000",
+            "wholesale_price": "20.000",
+            "reorder_level": "2",
+            "is_active": "on",
+            "carton_stock": "-1",
+            "pairs_stock": "62",
+        },
+    )
+    assert bad_neg.status_code == 200
+    assert var.carton_stock == 5
+
+
+@pytest.mark.django_db
+def test_stock_movement_loose_pairs_and_negative_protection(client, sample_variant, storekeeper_user, store_settings):
+    client.force_login(storekeeper_user)
+    loc = StoreLocation.get_default()
+    record_stock_movement(
+        variant=sample_variant,
+        location=loc,
+        movement_type=StockMovement.MovementType.OPENING_STOCK,
+        quantity=2,
+        user=storekeeper_user,
+    )
+    assert sample_variant.carton_stock == 2
+    assert sample_variant.pairs_stock == 48
+
+    # Loose-pair OUT adjustment (0 Carton, 8 Pairs) succeeds without Carton >= 1
+    resp_loose = client.post(
+        reverse("inventory:stock_movement"),
+        {
+            "location": loc.pk,
+            "variant": sample_variant.pk,
+            "movement_type": StockMovement.MovementType.ADJUSTMENT,
+            "direction": StockMovement.Direction.OUT,
+            "quantity": "0",
+            "pair_quantity": "8",
+            "reason": "Sample loose pairs issued",
+        },
+    )
+    assert resp_loose.status_code == 302
+    assert sample_variant.carton_stock == 2
+    assert sample_variant.pairs_stock == 40
+
+    # Zero Carton and Zero Pairs is rejected by form validation
+    resp_zero = client.post(
+        reverse("inventory:stock_movement"),
+        {
+            "location": loc.pk,
+            "variant": sample_variant.pk,
+            "movement_type": StockMovement.MovementType.ADJUSTMENT,
+            "direction": StockMovement.Direction.OUT,
+            "quantity": "0",
+            "pair_quantity": "0",
+        },
+    )
+    assert resp_zero.status_code == 200
+
+    # Direct service helper and loose-pair sale reject negative resulting stock
+    with pytest.raises(ValidationError):
+        set_variant_stock_levels(
+            variant=sample_variant,
+            target_cartons=2,
+            target_pairs=-5,
+            user=storekeeper_user,
+            location=loc,
+        )
+    with pytest.raises(InsufficientStockError):
+        record_stock_movement(
+            variant=sample_variant,
+            location=loc,
+            movement_type=StockMovement.MovementType.SALE,
+            quantity=0,
+            pair_quantity=50,
+            user=storekeeper_user,
+        )
+    assert sample_variant.pairs_stock == 40
+
+
+@pytest.mark.django_db
+def test_inventory_variant_lifecycle_safe_redirects_and_atomic_rollback(
+    client, sample_variant, storekeeper_user, store_settings, monkeypatch
+):
+    from django.utils import translation
+    from apps.inventory import views as inv_views
+
+    client.force_login(storekeeper_user)
+    prod = sample_variant.product
+
+    # 1. VariantCreateView POST creates second variant with configurable pairs & opening stock
+    resp_add = client.post(
+        reverse("inventory:variant_create", args=[prod.pk]),
+        {
+            "model_no": prod.style_code,
+            "size": "43",
+            "color": "Black",
+            "sku": "MS-LP01-43-BLK",
+            "barcode": "",
+            "cost_price": "15.000",
+            "wholesale_price": "22.000",
+            "reorder_level": "4",
+            "is_active": "on",
+            "carton_stock": "0",
+            "pairs_stock": "10",
+        },
+    )
+    assert resp_add.status_code == 302
+    v2 = ProductVariant.objects.get(sku="MS-LP01-43-BLK")
+    assert v2.carton_stock == 0
+    assert v2.pairs_stock == 10
+
+    # Loose-pair stock count on LowStockListView counts (0 Carton, 10 Pairs) as low stock (not out of stock)
+    resp_low = client.get(reverse("inventory:low_stock"))
+    assert resp_low.status_code == 200
+    assert resp_low.context["low_count"] >= 1
+    assert v2 not in ProductVariant.objects.out_of_stock()
+
+    # 2. Simulated InsufficientStockError inside ProductUpdateView / VariantUpdateView rolls back cleanly without TransactionManagementError (500)
+    def _boom(*args, **kwargs):
+        raise InsufficientStockError("Simulated negative stock block")
+
+    monkeypatch.setattr(inv_views, "set_variant_stock_levels", _boom)
+
+    orig_color = v2.color
+    resp_v_err = client.post(
+        reverse("inventory:variant_edit", args=[v2.pk]),
+        {
+            "model_no": prod.style_code,
+            "size": "43",
+            "color": "ChangedShouldRollback",
+            "sku": "MS-LP01-43-BLK",
+            "barcode": "",
+            "cost_price": "15.000",
+            "wholesale_price": "22.000",
+            "reorder_level": "4",
+            "is_active": "on",
+            "carton_stock": "5",
+            "pairs_stock": "120",
+        },
+    )
+    assert resp_v_err.status_code == 200
+    v2.refresh_from_db()
+    assert v2.color == orig_color
+
+    # Make prod single-variant via delete of v2 (and test safe GET redirects instead of 405)
+    assert client.get(reverse("inventory:variant_create", args=[prod.pk])).status_code == 302
+    assert client.get(reverse("inventory:variant_delete", args=[v2.pk])).status_code == 302
+    assert client.get(reverse("inventory:product_delete", args=[prod.pk])).status_code == 302
+
+    assert client.post(reverse("inventory:variant_delete", args=[v2.pk])).status_code == 302
+    assert not ProductVariant.objects.filter(pk=v2.pk).exists()
+
+    orig_name = prod.name
+    resp_p_err = client.post(
+        reverse("inventory:product_edit", args=[prod.pk]),
+        {
+            "name": "ChangedProdShouldRollback",
+            "style_code": prod.style_code,
+            "category": prod.category_id,
+            "brand": prod.brand_id,
+            "gender": prod.gender,
+            "units_per_degen": str(prod.units_per_degen),
+            "status": prod.status,
+            "carton_stock": "9",
+            "pairs_stock": "216",
+        },
+    )
+    assert resp_p_err.status_code == 200
+    prod.refresh_from_db()
+    assert prod.name == orig_name
+
+    # 3. Verify key routes render cleanly in Arabic ('ar' RTL) mode too
+    translation.activate("ar")
+    try:
+        assert client.get(reverse("inventory:product_list")).status_code == 200
+        assert client.get(reverse("inventory:product_detail", args=[prod.pk])).status_code == 200
+        assert client.get(reverse("dashboard:home")).status_code == 200
+    finally:
+        translation.deactivate()
+
+    # 4. Product soft delete POST archives product cleanly
+    assert client.post(reverse("inventory:product_delete", args=[prod.pk])).status_code == 302
+    assert not Product.objects.filter(pk=prod.pk).exists()

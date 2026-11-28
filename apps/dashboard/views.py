@@ -54,8 +54,8 @@ class DashboardHomeView(LoginRequiredMixin, TemplateView):
         total_qty = StockMovement.objects.aggregate(t=Coalesce(Sum("signed_quantity"), Value(0)))["t"] or 0
         total_products = Product.objects.count()
         total_pairs = sum(
-            max(int(v.calculated_stock or 0), 0) * int(v.product.units_per_degen or 1)
-            for v in ProductVariant.objects.select_related("product").with_stock()
+            max(int(v.calculated_pairs or 0), 0)
+            for v in ProductVariant.objects.with_stock()
         )
         today = summary["target_date"]
         todays_invoices_count = (

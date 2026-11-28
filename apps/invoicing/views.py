@@ -4,6 +4,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views import View
 from django.views.generic import DetailView, ListView
@@ -124,6 +125,9 @@ class InvoiceCreateView(RoleRequiredMixin, View):
                     used_tokens.append(posted_token)
                     request.session["used_invoice_tokens"] = used_tokens[-20:]
                 messages.success(request, f"Wholesale invoice {inv} saved.")
+                if request.POST.get("print_after_save") == "1":
+                    fmt = "80mm" if request.POST.get("print_format") == "80mm" else "a4"
+                    return redirect(f"{reverse('invoicing:invoice_print', args=[inv.pk])}?format={fmt}&autoprint=1")
                 return redirect("invoicing:invoice_detail", pk=inv.pk)
             except (InsufficientStockError, CreditLimitExceededError, ValidationError) as exc:
                 form.add_error(None, str(exc))
@@ -205,6 +209,9 @@ class InvoiceDraftEditView(RoleRequiredMixin, View):
                         request=request,
                     )
                 messages.success(request, f"Invoice {invoice} updated.")
+                if request.POST.get("print_after_save") == "1":
+                    fmt = "80mm" if request.POST.get("print_format") == "80mm" else "a4"
+                    return redirect(f"{reverse('invoicing:invoice_print', args=[invoice.pk])}?format={fmt}&autoprint=1")
                 return redirect("invoicing:invoice_detail", pk=invoice.pk)
             except (InsufficientStockError, CreditLimitExceededError, ValidationError) as exc:
                 form.add_error(None, str(exc))
@@ -246,7 +253,9 @@ class InvoiceDetailView(RoleRequiredMixin, DetailView):
 
     def get_queryset(self):
         return Invoice.objects.select_related("customer", "sales_order", "created_by").prefetch_related(
-            "items__variant__product", "credit_notes"
+            "items__variant__product__category",
+            "credit_notes",
+            "payment_allocations__payment",
         )
 
     def get_context_data(self, **kwargs):
@@ -314,7 +323,17 @@ class InvoicePrintView(RoleRequiredMixin, DetailView):
     context_object_name = "invoice"
 
     def get_queryset(self):
-        return Invoice.objects.select_related("customer").prefetch_related("items__variant__product")
+        return Invoice.objects.select_related("customer", "created_by").prefetch_related(
+            "items__variant__product__category",
+            "payment_allocations__payment",
+        )
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        fmt = self.request.GET.get("format", "a4").lower()
+        ctx["print_format"] = "80mm" if fmt == "80mm" else "a4"
+        ctx["autoprint"] = self.request.GET.get("autoprint") == "1"
+        return ctx
 
 
 class InvoicePDFView(RoleRequiredMixin, View):

@@ -45,7 +45,7 @@ function posAddItem(variantId, sku, label, stock, unitsPerDegen, wholesalePrice)
     <td class="p-2 text-xs">
       <input type="hidden" name="variant_id" value="${variantId}" />
       <div class="font-semibold text-slate-900">${label}</div>
-      <div class="font-mono text-slate-400">${sku} &middot; ${stockLabel}: ${stock} Degen (${upd} pairs/degen)</div>
+      <div class="font-mono text-slate-400">${sku} &middot; ${stockLabel}: ${stock} Carton (${upd} pairs/carton)</div>
     </td>
     <td class="p-2 text-right font-mono text-xs text-slate-600 pos-pairs-cell">${upd}</td>
     <td class="p-2 w-20"><input type="number" name="qty" min="1" value="1" onfocus="posSetActiveRow(this.closest('tr'))" oninput="posRecalc()" /></td>
@@ -186,6 +186,10 @@ function posHandleSubmit(form) {
   if (btn) {
     btn.disabled = true;
     btn.textContent = form.dataset.msgProcessing || "Issuing Invoice...";
+  }
+  const printBtn = document.getElementById("pos-submit-print-btn");
+  if (printBtn) {
+    printBtn.disabled = true;
   }
   return true;
 }

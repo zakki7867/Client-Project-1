@@ -2,8 +2,14 @@
 {% load i18n %}
 {% block title %}{% trans "Edit Variant" %} — {{ store_settings.store_name|default:"MARINA SHOES" }}{% endblock %}
 {% block content %}
-<div class="max-w-xl bg-white rounded-xl border border-slate-200 shadow-sm p-6">
-  <h1 class="text-xl font-bold text-slate-900 mb-4">{% trans "Edit Variant:" %} {{ object.sku }}</h1>
+<div class="max-w-2xl bg-white rounded-xl border border-slate-200 shadow-sm p-6">
+  <div class="mb-4 pb-3 border-b border-slate-200">
+    <div class="text-xs uppercase tracking-wider text-slate-400">{{ object.product.category.name }} &middot; {{ object.units_per_degen }} {% trans "pairs/carton" %}</div>
+    <h1 class="text-xl font-bold text-slate-900">{{ object.product.name }} &mdash; {{ object.sku }}</h1>
+  </div>
+  {% if form.non_field_errors %}
+  <div class="mb-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-sm">{{ form.non_field_errors|join:", " }}</div>
+  {% endif %}
   <form method="post" class="space-y-4">
     {% csrf_token %}
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -21,4 +27,18 @@
     </div>
   </form>
 </div>
+<script>
+(function() {
+  const cartonEl = document.getElementById("id_carton_stock");
+  const pairsEl = document.getElementById("id_pairs_stock");
+  const ppc = {{ object.units_per_degen|default:24 }};
+  if (!cartonEl || !pairsEl) return;
+  cartonEl.addEventListener("input", () => {
+    const cartons = parseInt(cartonEl.value || "0", 10);
+    if (!Number.isNaN(cartons) && cartons >= 0) {
+      pairsEl.value = String(cartons * Math.max(ppc, 1));
+    }
+  });
+})();
+</script>
 {% endblock %}

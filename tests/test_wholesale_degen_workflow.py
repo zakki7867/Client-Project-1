@@ -391,3 +391,134 @@ def test_qa_privacy_audit_and_invoice_math_regressions(
     resp_logout = client.post(reverse("accounts:logout"))
     assert resp_logout.status_code == 302
     assert AuditLog.objects.filter(user=owner_user, model_name="User", notes="User signed out").exists()
+
+
+@pytest.mark.django_db
+def test_direct_bill_printing_a4_thermal_pos_and_invoice_create(client, owner_user, billing_user):
+    cat = Category.objects.create(name="Wholesale Boots")
+    brand = Brand.objects.create(name="Marina")
+    prod = Product.objects.create(name="Desert Boot", style_code="DB-77", category=cat, brand=brand, units_per_degen=18)
+    var = ProductVariant.objects.create(
+        product=prod,
+        size="40-44",
+        color="Sand",
+        sku="DB-77-SND",
+        cost_price=Decimal("16.000"),
+        wholesale_price=Decimal("24.000"),
+        reorder_level=3,
+    )
+    record_stock_movement(variant=var, movement_type=StockMovement.MovementType.OPENING_STOCK, quantity=20, user=owner_user)
+    cust = Customer.objects.create(name="Salmiya Traders", phone="+96590001122")
+    inv = create_invoice(
+        customer=cust,
+        invoice_type=Invoice.InvoiceType.CASH,
+        items_data=[{"variant": var, "quantity": 3}],
+        user=billing_user,
+        issue_now=True,
+    )
+
+    client.force_login(billing_user)
+
+    # 1. Invoice detail includes direct print controls, A4/80mm selector, and printable bill container
+    detail_resp = client.get(reverse("invoicing:invoice_detail", args=[inv.pk]))
+    assert detail_resp.status_code == 200
+    detail_html = detail_resp.content.decode()
+    assert "no-print" in detail_html
+    assert "print-only" in detail_html
+    assert "printBillDirect()" in detail_html
+    assert "window.print()" in detail_html
+    assert "A4 Standard" in detail_html
+    assert "80mm Thermal" in detail_html
+
+    for expected in (
+        "MARINA SHOES",
+        inv.invoice_number,
+        cust.name,
+        "Desert Boot",
+        "DB-77",
+        "Wholesale Boots",
+        "54",  # 3 cartons * 18 pairs/carton = 54 pairs
+        "72.000",  # Grand Total
+        "CASH INVOICE",
+    ):
+        assert expected in detail_html
+    for forbidden in ("CGST", "SGST", "IGST", "GSTIN", "TAX INVOICE", "VAT"):
+        assert forbidden not in detail_html
+
+    # 2. Standalone print view supports A4 and 80mm thermal with optional autoprint=1
+    a4_resp = client.get(reverse("invoicing:invoice_print", args=[inv.pk]) + "?format=a4")
+    assert a4_resp.status_code == 200
+    a4_html = a4_resp.content.decode()
+    assert "paper-a4" in a4_html
+    assert "@page { size: A4; margin: 10mm; }" in a4_html
+
+    th_resp = client.get(reverse("invoicing:invoice_print", args=[inv.pk]) + "?format=80mm&autoprint=1")
+    assert th_resp.status_code == 200
+    th_html = th_resp.content.decode()
+    assert "paper-80mm" in th_html
+    assert "window.print()" in th_html
+
+    # 3. Invoice Create "Save & Print Bill" redirects straight to print view with format & autoprint
+    create_get = client.get(reverse("invoicing:invoice_create"))
+    assert create_get.status_code == 200
+    assert "Save & Print Bill" in create_get.content.decode()
+    token = create_get.context["submission_token"]
+    loc = inv.location_id
+    post_create = client.post(
+        reverse("invoicing:invoice_create"),
+        {
+            "submission_token": token,
+            "customer": cust.pk,
+            "location": loc,
+            "invoice_type": "CASH",
+            "invoice_date": timezone.localdate().isoformat(),
+            "issue_now": "on",
+            "print_after_save": "1",
+            "print_format": "80mm",
+            "items-TOTAL_FORMS": "1",
+            "items-INITIAL_FORMS": "0",
+            "items-MIN_NUM_FORMS": "1",
+            "items-MAX_NUM_FORMS": "1000",
+            "items-0-variant": var.pk,
+            "items-0-quantity": "2",
+            "items-0-unit_price": "",
+            "items-0-discount_percent": "",
+        },
+    )
+    assert post_create.status_code == 302
+    assert "/print/" in post_create.url
+    assert "format=80mm" in post_create.url
+    assert "autoprint=1" in post_create.url
+
+    # 4. POS Search matches Category and shows Carton/Pairs/Model/Category; POS "Issue & Print Bill" redirects to print
+    search_resp = client.get(reverse("sales:pos_search") + "?q=Wholesale Boots")
+    assert search_resp.status_code == 200
+    search_html = search_resp.content.decode()
+    assert "DB-77" in search_html
+    assert "Wholesale Boots" in search_html
+    assert "Carton" in search_html
+    assert "Pairs" in search_html
+
+    pos_get = client.get(reverse("sales:pos"))
+    pos_token = pos_get.context["pos_token"]
+    pos_print = client.post(
+        reverse("sales:pos"),
+        {
+            "pos_token": pos_token,
+            "customer": cust.pk,
+            "location": loc,
+            "invoice_type": Invoice.InvoiceType.CASH,
+            "invoice_discount": "0.000",
+            "payment_mode": "CASH",
+            "print_after_save": "1",
+            "print_format": "a4",
+            "variant_id": [str(var.pk)],
+            "qty": ["1"],
+            "unit_price": [""],
+            "discount_percent": ["0"],
+        },
+    )
+    assert pos_print.status_code == 302
+    assert "/print/" in pos_print.url
+    assert "format=a4" in pos_print.url
+    assert "autoprint=1" in pos_print.url

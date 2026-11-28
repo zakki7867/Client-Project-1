@@ -1,0 +1,337 @@
+{% load i18n %}
+<style id="bill-page-style">
+  @page { size: A4; margin: 10mm; }
+</style>
+<style>
+  .bill-wrapper {
+    font-family: Arial, Tahoma, sans-serif;
+    color: #0f172a;
+    background: #fff;
+    margin: 0 auto;
+    font-size: 13px;
+  }
+  .bill-wrapper.paper-a4 { max-width: 820px; }
+  .bill-wrapper.paper-a4 .sheet {
+    border: 2px solid #0369a1;
+    border-radius: 6px;
+    padding: 16px 18px;
+    background: #fff;
+  }
+  .inv-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    border-bottom: 2px solid #0369a1;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+    gap: 16px;
+  }
+  .brand-title { margin: 0; font-size: 22px; font-weight: 800; color: #0c4a6e; letter-spacing: 0.04em; }
+  .brand-sub { font-size: 12px; font-weight: 700; color: #0369a1; margin-top: 2px; }
+  .brand-meta { font-size: 11px; color: #334155; margin-top: 4px; line-height: 1.45; }
+  .inv-badge {
+    display: inline-block;
+    background: #0c4a6e;
+    color: #fff;
+    padding: 4px 12px;
+    border-radius: 4px;
+    font-weight: 800;
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    margin-bottom: 5px;
+  }
+  .inv-meta { font-size: 12px; line-height: 1.55; text-align: end; }
+  .customer-box {
+    border: 1px solid #7dd3fc;
+    background: #f0f9ff;
+    border-radius: 4px;
+    padding: 8px 12px;
+    margin-bottom: 12px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 16px;
+    font-size: 12px;
+  }
+  table.items { width: 100%; border-collapse: collapse; margin-top: 6px; }
+  table.items th, table.items td { border: 1px solid #0369a1; padding: 5px 7px; }
+  table.items thead th {
+    background: #0c4a6e;
+    color: #fff;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    text-align: center;
+  }
+  table.items thead th.left { text-align: start; }
+  table.items tbody td { font-size: 12px; vertical-align: middle; }
+  table.items tr { break-inside: avoid; page-break-inside: avoid; }
+  .num { text-align: end; direction: ltr; font-variant-numeric: tabular-nums; }
+  .center { text-align: center; direction: ltr; }
+  .summary-grid {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 14px;
+    margin-top: 12px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .words-box {
+    flex: 1;
+    border: 1px solid #0369a1;
+    border-radius: 4px;
+    padding: 9px 11px;
+    background: #f8fafc;
+    min-height: 70px;
+  }
+  .words-label { font-size: 11px; font-weight: 700; color: #0369a1; text-transform: uppercase; margin-bottom: 4px; }
+  .words-text { font-size: 12.5px; font-weight: 700; color: #0f172a; }
+  .pay-info { margin-top: 6px; font-size: 11px; color: #334155; }
+  table.totals { width: 280px; border-collapse: collapse; flex-shrink: 0; }
+  table.totals th, table.totals td { border: 1px solid #0369a1; padding: 5px 9px; font-size: 12px; }
+  table.totals tr.grand th, table.totals tr.grand td { background: #e0f2fe; font-size: 13.5px; font-weight: 800; color: #0c4a6e; }
+  .ack-box { margin-top: 14px; border: 1px solid #0369a1; border-radius: 4px; padding: 10px 12px; break-inside: avoid; page-break-inside: avoid; }
+  .ack-note { font-size: 11.5px; font-style: italic; font-weight: 600; color: #1e293b; margin: 0 0 12px 0; text-align: center; }
+  .sig-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 22px; font-size: 11.5px; }
+  .sig-row { padding-top: 14px; border-bottom: 1px solid #334155; display: flex; justify-content: space-between; align-items: flex-end; min-height: 40px; }
+  .sig-label { font-weight: 700; color: #0c4a6e; padding-bottom: 2px; }
+  .sig-val { font-weight: 600; color: #0f172a; padding-bottom: 2px; }
+  .sig-img { max-height: 36px; max-width: 140px; object-fit: contain; }
+  .footer-note { margin-top: 10px; font-size: 10px; color: #475569; text-align: center; }
+
+  /* 80mm Thermal Receipt layout */
+  .bill-wrapper.paper-80mm {
+    width: 74mm;
+    max-width: 74mm;
+    font-size: 11px;
+    line-height: 1.35;
+  }
+  .bill-wrapper.paper-80mm .sheet {
+    border: 1px dashed #334155;
+    border-radius: 0;
+    padding: 6px 7px;
+  }
+  .bill-wrapper.paper-80mm .inv-header {
+    display: block;
+    text-align: center;
+    border-bottom: 1px dashed #0f172a;
+    padding-bottom: 6px;
+    margin-bottom: 6px;
+  }
+  .bill-wrapper.paper-80mm .brand-title { font-size: 15px; color: #0f172a; }
+  .bill-wrapper.paper-80mm .brand-sub { font-size: 10px; color: #334155; }
+  .bill-wrapper.paper-80mm .inv-badge { background: #0f172a; font-size: 10px; padding: 2px 8px; margin: 5px 0 3px; }
+  .bill-wrapper.paper-80mm .inv-meta { text-align: center; font-size: 10.5px; }
+  .bill-wrapper.paper-80mm .customer-box {
+    display: block;
+    background: #fff;
+    border: 0;
+    border-bottom: 1px dashed #0f172a;
+    border-radius: 0;
+    padding: 4px 0 6px;
+    margin-bottom: 6px;
+    font-size: 10.5px;
+  }
+  .bill-wrapper.paper-80mm .a4-only { display: none !important; }
+  .bill-wrapper.paper-a4 .thermal-only { display: none !important; }
+  .bill-wrapper.paper-80mm .summary-grid { display: block; margin-top: 8px; }
+  .bill-wrapper.paper-80mm .words-box { min-height: auto; border: 0; border-top: 1px dashed #94a3b8; background: #fff; padding: 5px 0; font-size: 10px; }
+  .bill-wrapper.paper-80mm table.totals { width: 100%; margin-top: 4px; }
+  .bill-wrapper.paper-80mm table.totals th,
+  .bill-wrapper.paper-80mm table.totals td { border: 0; border-bottom: 1px dotted #cbd5e1; padding: 3px 2px; font-size: 11px; }
+  .bill-wrapper.paper-80mm table.totals tr.grand th { background: #f1f5f9; color: #0f172a; font-size: 12px; border-top: 1px solid #0f172a; border-bottom: 1px solid #0f172a; }
+  .bill-wrapper.paper-80mm .ack-box { border: 0; border-top: 1px dashed #0f172a; padding: 6px 0 2px; margin-top: 8px; }
+  .bill-wrapper.paper-80mm .ack-note { font-size: 9.5px; margin-bottom: 8px; }
+  .bill-wrapper.paper-80mm .sig-grid { grid-template-columns: 1fr; gap: 8px; font-size: 10px; }
+  .bill-wrapper.paper-80mm .sig-row { min-height: 24px; padding-top: 8px; }
+  .thermal-item { border-bottom: 1px dotted #cbd5e1; padding: 4px 0; break-inside: avoid; }
+  .thermal-item-title { font-weight: 700; font-size: 11px; }
+  .thermal-item-meta { font-size: 9.5px; color: #475569; }
+  .thermal-item-nums { display: flex; justify-content: space-between; font-size: 10.5px; font-weight: 600; margin-top: 2px; }
+
+  @media print {
+    body { margin: 0 !important; background: #fff !important; }
+    .bill-wrapper.paper-a4 { max-width: none !important; width: 100% !important; }
+    .bill-wrapper.paper-a4 .sheet { border: 2px solid #0369a1; }
+    .bill-wrapper.paper-80mm { width: 74mm !important; max-width: 74mm !important; margin: 0 !important; }
+    .bill-wrapper.paper-80mm .sheet { border: 0 !important; padding: 0 !important; }
+  }
+</style>
+
+<div id="printable-bill-wrapper" class="bill-wrapper {% if print_format == '80mm' %}paper-80mm{% else %}paper-a4{% endif %}">
+  <div class="sheet">
+    <div class="inv-header">
+      <div>
+        <h1 class="brand-title">{{ store_settings.store_name|default:"MARINA SHOES" }}</h1>
+        <div class="brand-sub">{{ store_settings.tagline|default:"Wholesale Footwear Trading" }}</div>
+        <div class="brand-meta">
+          {% if store_settings.address %}{{ store_settings.address }}<br />{% endif %}
+          {% if store_settings.phone %}{% trans "Tel:" %} {{ store_settings.phone }}{% endif %}
+          {% if store_settings.email %} | {{ store_settings.email }}{% endif %}
+          {% if store_settings.state_code %} | {{ store_settings.state_code }}{% endif %}
+        </div>
+      </div>
+      <div class="inv-meta">
+        <div class="inv-badge">
+          {% if invoice.invoice_type == 'CASH' %}{% trans "CASH INVOICE" %}{% else %}{% trans "CREDIT INVOICE" %}{% endif %}
+        </div>
+        <div><strong>{% trans "Invoice No.:" %}</strong> {{ invoice }}</div>
+        <div><strong>{% trans "Date & Time:" %}</strong> {{ invoice.invoice_date|date:"Y-m-d" }} {{ invoice.created_at|date:"H:i" }}</div>
+        {% if invoice.invoice_type == 'CREDIT' %}
+        <div><strong>{% trans "Due Date:" %}</strong> {{ invoice.due_date|date:"Y-m-d" }}</div>
+        {% endif %}
+        <div><strong>{% trans "Status:" %}</strong> {{ invoice.get_status_display }}</div>
+      </div>
+    </div>
+
+    <div class="customer-box">
+      <div><strong>{% trans "Customer:" %}</strong> {{ invoice.customer.name }}</div>
+      <div><strong>{% trans "Tel.:" %}</strong> {{ invoice.customer.phone|default:"—" }}</div>
+      <div><strong>{% trans "Address:" %}</strong> {{ invoice.billing_address|default:invoice.customer.address|default:"—" }}{% if invoice.customer.city %} ({{ invoice.customer.city }}){% endif %}</div>
+      <div><strong>{% trans "Salesman:" %}</strong> {{ invoice.salesman_name|default:invoice.created_by.get_full_name|default:invoice.created_by.username }}</div>
+    </div>
+
+    <!-- A4 Tabular Layout -->
+    <table class="items a4-only">
+      <thead>
+        <tr>
+          <th class="left" rowspan="2">{% trans "Product Name" %}</th>
+          <th rowspan="2">{% trans "Model No" %}</th>
+          <th rowspan="2">{% trans "Category" %}</th>
+          <th rowspan="2">{% trans "Carton" %}</th>
+          <th rowspan="2">{% trans "Pairs" %}</th>
+          <th colspan="2">{% trans "Unit Price" %}</th>
+          <th colspan="2">{% trans "Total" %}</th>
+        </tr>
+        <tr>
+          <th>K.D.</th>
+          <th>Fils</th>
+          <th>K.D.</th>
+          <th>Fils</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for it in invoice.items.all %}
+        <tr>
+          <td>{{ it.variant.product.name }} <span style="color:#475569;font-size:11px;">({{ it.variant.color }} / {{ it.variant.size }})</span></td>
+          <td class="center" style="font-family: monospace; font-weight: 700;">{{ it.model_no|default:it.variant.product.style_code|default:it.variant.sku }}</td>
+          <td class="center">{{ it.variant.product.category.name }}</td>
+          <td class="num" style="font-weight: 700;">{{ it.quantity }}</td>
+          <td class="num">{{ it.pair_quantity }}</td>
+          <td class="num">{{ it.unit_price_kd_parts.0 }}</td>
+          <td class="center">{{ it.unit_price_kd_parts.1 }}</td>
+          <td class="num" style="font-weight: 700;">{{ it.line_total_kd_parts.0 }}</td>
+          <td class="center" style="font-weight: 700;">{{ it.line_total_kd_parts.1 }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <!-- 80mm Thermal Receipt Item Layout -->
+    <div class="thermal-only">
+      <div style="border-bottom: 1px solid #0f172a; padding-bottom: 3px; font-weight: 700; display: flex; justify-content: space-between; font-size: 10px;">
+        <span>{% trans "ITEM / MODEL / CAT" %}</span>
+        <span>{% trans "TOTAL (KD)" %}</span>
+      </div>
+      {% for it in invoice.items.all %}
+      <div class="thermal-item">
+        <div class="thermal-item-title">{{ it.variant.product.name }}</div>
+        <div class="thermal-item-meta">
+          {% trans "Model:" %} {{ it.model_no|default:it.variant.product.style_code|default:it.variant.sku }} &middot; {{ it.variant.product.category.name }}
+        </div>
+        <div class="thermal-item-nums">
+          <span>{{ it.quantity }} Ctn ({{ it.pair_quantity }} Prs) &times; {{ it.unit_price }}</span>
+          <span>{{ store_settings.currency_symbol|default:"KD" }} {{ it.line_total }}</span>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="summary-grid">
+      <div class="words-box">
+        <div class="words-label">{% trans "Amount in Words" %}</div>
+        <div class="words-text">{{ invoice.amount_in_words }}</div>
+        <div class="pay-info">
+          <strong>{% trans "Payment Info:" %}</strong> {{ invoice.get_invoice_type_display }}
+          {% for alloc in invoice.payment_allocations.all %}
+            {% if not alloc.payment.is_reversed %}
+              &middot; {{ alloc.payment.get_payment_mode_display }} ({{ store_settings.currency_symbol|default:"KD" }} {{ alloc.amount }}{% if alloc.payment.reference_no %} #{{ alloc.payment.reference_no }}{% endif %})
+            {% endif %}
+          {% endfor %}
+        </div>
+        {% if invoice.notes %}
+        <div style="margin-top: 5px; font-size: 11px; color: #475569;"><strong>{% trans "Notes:" %}</strong> {{ invoice.notes }}</div>
+        {% endif %}
+      </div>
+      <table class="totals">
+        <tr>
+          <td>{% trans "Subtotal" %}</td>
+          <td class="num">{{ store_settings.currency_symbol|default:"KD" }} {{ invoice.subtotal }}</td>
+        </tr>
+        {% if invoice.discount_total > 0 %}
+        <tr>
+          <td>{% trans "Discount" %}</td>
+          <td class="num">-{{ store_settings.currency_symbol|default:"KD" }} {{ invoice.discount_total }}</td>
+        </tr>
+        {% endif %}
+        <tr class="grand">
+          <th>{% trans "Grand Total" %}</th>
+          <th class="num">{{ invoice.grand_total_kd_parts.0 }}.{{ invoice.grand_total_kd_parts.1 }} {{ store_settings.currency_symbol|default:"KD" }}</th>
+        </tr>
+        <tr>
+          <td>{% trans "Amount Paid" %}</td>
+          <td class="num">{{ store_settings.currency_symbol|default:"KD" }} {{ invoice.amount_paid }}</td>
+        </tr>
+        <tr>
+          <th>{% trans "Balance Due" %}</th>
+          <th class="num">{{ store_settings.currency_symbol|default:"KD" }} {{ invoice.balance_due }}</th>
+        </tr>
+      </table>
+    </div>
+
+    <div class="ack-box">
+      <p class="ack-note">{% trans "Received the above goods in good condition and I agree to pay the amount at the time of request." %}</p>
+      <div class="sig-grid">
+        <div class="sig-row">
+          <span class="sig-label">{% trans "Received By:" %}</span>
+          <span class="sig-val">{{ invoice.received_by }}</span>
+        </div>
+        <div class="sig-row">
+          <span class="sig-label">{% trans "Customer Signature:" %}</span>
+          {% if invoice.customer_signature %}
+          <img src="{{ invoice.customer_signature }}" alt="Customer Signature" class="sig-img" />
+          {% endif %}
+        </div>
+        <div class="sig-row">
+          <span class="sig-label">{% trans "Salesman:" %}</span>
+          <span class="sig-val">{{ invoice.salesman_name|default:invoice.created_by.get_full_name|default:invoice.created_by.username }}</span>
+        </div>
+        <div class="sig-row">
+          <span class="sig-label">{% trans "Salesman Signature:" %}</span>
+          <span class="sig-val"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer-note">
+      {{ store_settings.store_name|default:"MARINA SHOES" }} &mdash; {{ store_settings.tagline|default:"Wholesale Footwear Trading" }}
+    </div>
+  </div>
+</div>
+
+<script>
+  window.applyBillPrintFormat = function(fmt) {
+    const wrap = document.getElementById("printable-bill-wrapper");
+    const pageStyle = document.getElementById("bill-page-style");
+    if (!wrap || !pageStyle) return;
+    if (fmt === "80mm") {
+      wrap.classList.remove("paper-a4");
+      wrap.classList.add("paper-80mm");
+      pageStyle.textContent = "@page { size: 80mm auto; margin: 3mm; }";
+    } else {
+      wrap.classList.remove("paper-80mm");
+      wrap.classList.add("paper-a4");
+      pageStyle.textContent = "@page { size: A4; margin: 10mm; }";
+    }
+  };
+</script>

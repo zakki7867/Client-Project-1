@@ -49,22 +49,22 @@ def export_excel_response(filename: str, title: str, headers: list[str], rows: l
 
 def report_stock() -> tuple[str, list[str], list[list]]:
     headers = [
-        "Model No.",
+        "Model No",
         "SKU",
-        "Product",
+        "Product Name",
         "Category",
-        "Units/Degen",
-        "Stock (Degen)",
-        "Total Pairs",
-        "Cost Price / Degen",
-        "Wholesale Price / Degen",
+        "Pairs/Carton",
+        "Carton",
+        "Pairs",
+        "Cost Price / Carton",
+        "Wholesale Price / Carton",
         "Stock Value (KD)",
     ]
     rows = []
     for v in ProductVariant.objects.select_related("product", "product__brand", "product__category").with_stock():
         qty = int(v.calculated_stock or 0)
         upd = v.units_per_degen
-        pairs = qty * upd
+        pairs = int(v.calculated_pairs if v.calculated_pairs is not None else qty * upd)
         val = money_round(Decimal(max(qty, 0)) * v.cost_price)
         rows.append([
             v.product.style_code or v.sku,

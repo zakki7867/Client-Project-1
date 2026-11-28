@@ -3,11 +3,11 @@
   <table class="w-full text-left text-sm">
     <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
       <tr>
-        <th class="px-4 py-3 font-semibold">{% trans "Product" %}</th>
-        <th class="px-4 py-3 font-semibold">{% trans "Model No." %}</th>
+        <th class="px-4 py-3 font-semibold">{% trans "Product Name" %}</th>
+        <th class="px-4 py-3 font-semibold">{% trans "Model No" %}</th>
         <th class="px-4 py-3 font-semibold">{% trans "Category" %}</th>
-        <th class="px-4 py-3 font-semibold text-right">{% trans "Units/Degen" %}</th>
-        <th class="px-4 py-3 font-semibold text-right">{% trans "Stock (Degen)" %}</th>
+        <th class="px-4 py-3 font-semibold text-right">{% trans "Carton" %}</th>
+        <th class="px-4 py-3 font-semibold text-right">{% trans "Pairs" %}</th>
         {% if user.is_owner or user.is_manager or user.is_storekeeper %}
         <th class="px-4 py-3 font-semibold text-right">{% trans "Cost Price" %}</th>
         {% endif %}
@@ -25,15 +25,15 @@
         </td>
         <td class="px-4 py-3 font-mono font-semibold text-slate-800">{{ v.product.style_code|default:v.sku }}</td>
         <td class="px-4 py-3">{{ v.product.category.name }}</td>
-        <td class="px-4 py-3 text-right">{{ v.units_per_degen }} {% trans "pairs" %}</td>
+        <td class="px-4 py-3 text-right font-bold text-slate-900">{{ v.current_stock }}</td>
         <td class="px-4 py-3 text-right">
-          <span class="font-bold text-slate-900">{{ v.current_stock }}</span>
-          <div class="text-[11px] text-slate-500">{{ v.current_pairs }} {% trans "pairs" %}</div>
+          <span class="font-semibold text-slate-800">{{ v.current_pairs }}</span>
+          <div class="text-[11px] text-slate-400">{{ v.units_per_degen }} {% trans "pairs/carton" %}</div>
         </td>
         {% if user.is_owner or user.is_manager or user.is_storekeeper %}
-        <td class="px-4 py-3 text-right">{{ store_settings.currency_symbol|default:"KD" }} {{ v.cost_price }}</td>
+        <td class="px-4 py-3 text-right whitespace-nowrap">{{ store_settings.currency_symbol|default:"KD" }} {{ v.cost_price }}</td>
         {% endif %}
-        <td class="px-4 py-3 text-right font-semibold">{{ store_settings.currency_symbol|default:"KD" }} {{ v.wholesale_price }}</td>
+        <td class="px-4 py-3 text-right font-semibold whitespace-nowrap">{{ store_settings.currency_symbol|default:"KD" }} {{ v.wholesale_price }}</td>
         <td class="px-4 py-3 whitespace-nowrap">
           {% if v.is_out_of_stock %}
           <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-800">{% trans "Out of Stock" %}</span>
@@ -50,7 +50,7 @@
           <a href="{% url 'inventory:variant_history' v.pk %}" class="text-slate-600 hover:underline">{% trans "History" %}</a>
           {% if user.is_owner or user.is_manager or user.is_storekeeper %}
           <a href="{% url 'inventory:stock_movement' %}?variant={{ v.pk }}" class="text-emerald-700 hover:underline">{% trans "Adjust" %}</a>
-          <a href="{% url 'inventory:product_edit' v.product_id %}" class="text-slate-600 hover:underline">{% trans "Edit" %}</a>
+          <a href="{% url 'inventory:variant_edit' v.pk %}" class="text-slate-600 hover:underline">{% trans "Edit" %}</a>
           {% endif %}
         </td>
       </tr>

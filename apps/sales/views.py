@@ -5,6 +5,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views import View
 from django.views.generic import DetailView, ListView
@@ -211,6 +212,9 @@ class POSView(RoleRequiredMixin, View):
                 used_tokens.append(posted_token)
                 request.session["used_pos_tokens"] = used_tokens[-20:]
             messages.success(request, f"Wholesale bill complete: {inv.get_invoice_type_display()} {inv.invoice_number} issued.")
+            if request.POST.get("print_after_save") == "1":
+                fmt = "80mm" if request.POST.get("print_format") == "80mm" else "a4"
+                return redirect(f"{reverse('invoicing:invoice_print', args=[inv.pk])}?format={fmt}&autoprint=1")
             return redirect("invoicing:invoice_detail", pk=inv.pk)
         except (InsufficientStockError, CreditLimitExceededError, PermissionDenied, ValidationError, ValueError) as exc:
             messages.error(request, str(exc))
@@ -224,7 +228,7 @@ class POSVariantSearchView(RoleRequiredMixin, View):
         q = request.GET.get("q", "").strip()
         qs = (
             ProductVariant.objects.filter(is_active=True, product__is_deleted=False, product__status="ACTIVE")
-            .select_related("product", "product__brand")
+            .select_related("product", "product__brand", "product__category")
             .with_stock()
         )
         if q:
@@ -233,6 +237,7 @@ class POSVariantSearchView(RoleRequiredMixin, View):
                 | Q(barcode__icontains=q)
                 | Q(product__name__icontains=q)
                 | Q(product__style_code__icontains=q)
+                | Q(product__category__name__icontains=q)
                 | Q(product__brand__name__icontains=q)
                 | Q(size__icontains=q)
                 | Q(color__icontains=q)

@@ -2,6 +2,7 @@
 {% load i18n %}
 {% block title %}{{ invoice }} — {{ store_settings.store_name|default:"MARINA SHOES" }}{% endblock %}
 {% block content %}
+<div class="no-print">
 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
   <div>
     <h1 class="text-2xl font-bold text-slate-900">{{ invoice }} <span class="ml-2 px-2.5 py-0.5 rounded-full text-xs font-bold {% if invoice.invoice_type == 'CASH' %}bg-emerald-100 text-emerald-800{% else %}bg-sky-100 text-sky-800{% endif %}">{{ invoice.get_invoice_type_display }}</span></h1>
@@ -11,8 +12,13 @@
       &middot; {% trans "Status:" %} <span class="font-semibold">{{ invoice.get_status_display }}</span>
     </p>
   </div>
-  <div class="flex flex-wrap gap-2">
-    <a href="{% url 'invoicing:invoice_print' invoice.pk %}" target="_blank" class="px-3.5 py-2 bg-slate-800 text-white rounded-lg text-sm font-semibold">{% trans "Print Invoice" %}</a>
+  <div class="flex flex-wrap items-center gap-2">
+    <select id="detail-print-format" class="px-2.5 py-2 border border-slate-300 rounded-lg text-sm bg-white text-slate-800" aria-label="{% trans 'Paper Format' %}">
+      <option value="a4">{% trans "A4 Standard" %}</option>
+      <option value="80mm">{% trans "80mm Thermal" %}</option>
+    </select>
+    <button type="button" onclick="printBillDirect()" class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-sm font-semibold">{% trans "Print Bill" %}</button>
+    <a id="detail-print-preview-link" href="{% url 'invoicing:invoice_print' invoice.pk %}" target="_blank" class="px-3.5 py-2 bg-slate-800 text-white rounded-lg text-sm font-semibold">{% trans "Print Invoice" %}</a>
     <a href="{% url 'invoicing:invoice_pdf' invoice.pk %}" class="px-3.5 py-2 bg-indigo-600 text-white rounded-lg text-sm font-semibold">{% trans "Download PDF" %}</a>
     {% if invoice.status == 'DRAFT' %}
     <a href="{% url 'invoicing:invoice_edit' invoice.pk %}" class="px-3.5 py-2 bg-amber-500 text-white rounded-lg text-sm font-semibold">{% trans "Edit Draft" %}</a>
@@ -140,6 +146,7 @@
     {% endif %}
   </div>
 </div>
+</div>
 <script>
 (() => {
   const canvas = document.getElementById("sig-pad");
@@ -192,6 +199,29 @@
     }
     return true;
   };
+})();
+</script>
+<div class="hidden print:block print-only">
+  {% include "invoicing/partials/printable_bill.html" %}
+</div>
+<script>
+function printBillDirect() {
+  const sel = document.getElementById("detail-print-format");
+  const fmt = sel ? sel.value : "a4";
+  if (typeof window.applyBillPrintFormat === "function") {
+    window.applyBillPrintFormat(fmt);
+  }
+  window.print();
+}
+(function() {
+  const sel = document.getElementById("detail-print-format");
+  const preview = document.getElementById("detail-print-preview-link");
+  if (sel && preview) {
+    const base = "{% url 'invoicing:invoice_print' invoice.pk %}";
+    sel.addEventListener("change", function() {
+      preview.href = base + "?format=" + encodeURIComponent(sel.value);
+    });
+  }
 })();
 </script>
 {% endblock %}

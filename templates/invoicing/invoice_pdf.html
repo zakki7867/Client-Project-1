@@ -57,11 +57,12 @@
     <table class="items">
       <thead>
         <tr>
-          <th class="left" rowspan="2">{% trans "Description" %}</th>
-          <th rowspan="2">{% trans "Model No." %}</th>
-          <th rowspan="2">{% trans "Qty" %}</th>
-          <th rowspan="2">{% trans "Degen" %}</th>
-          <th colspan="2">{% trans "Price" %}</th>
+          <th class="left" rowspan="2">{% trans "Product Name" %}</th>
+          <th rowspan="2">{% trans "Model No" %}</th>
+          <th rowspan="2">{% trans "Category" %}</th>
+          <th rowspan="2">{% trans "Carton" %}</th>
+          <th rowspan="2">{% trans "Pairs" %}</th>
+          <th colspan="2">{% trans "Unit Price" %}</th>
           <th colspan="2">{% trans "Total" %}</th>
         </tr>
         <tr>
@@ -74,10 +75,11 @@
       <tbody>
         {% for it in invoice.items.all %}
         <tr>
-          <td>{{ it.description }}</td>
+          <td>{{ it.variant.product.name }} <span style="color:#475569;font-size:10px;">({{ it.variant.color }} / {{ it.variant.size }})</span></td>
           <td class="center">{{ it.model_no|default:it.variant.product.style_code|default:it.variant.sku }}</td>
-          <td class="num">{{ it.pair_quantity }}</td>
+          <td class="center">{{ it.variant.product.category.name|default:"—" }}</td>
           <td class="num"><strong>{{ it.quantity }}</strong></td>
+          <td class="num">{{ it.pair_quantity }}</td>
           <td class="num">{{ it.unit_price_kd_parts.0 }}</td>
           <td class="center">{{ it.unit_price_kd_parts.1 }}</td>
           <td class="num"><strong>{{ it.line_total_kd_parts.0 }}</strong></td>

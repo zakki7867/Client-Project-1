@@ -30,8 +30,20 @@ input[type="checkbox"] {
 }
 
 @media print {
+  body {
+    background: #ffffff !important;
+    display: block !important;
+    margin: 0 !important;
+  }
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
   .no-print {
     display: none !important;
+  }
+  .print-only {
+    display: block !important;
   }
 }
 

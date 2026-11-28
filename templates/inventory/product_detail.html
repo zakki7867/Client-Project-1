@@ -6,7 +6,7 @@
   <div>
     <div class="text-xs uppercase tracking-wider text-slate-400">{{ product.brand.name }} &middot; {{ product.category.name }}</div>
     <h1 class="text-2xl font-bold text-slate-900">{{ product.name }}</h1>
-    <p class="text-sm text-slate-500">{% trans "Model No.:" %} <span class="font-mono font-semibold text-slate-700">{{ product.style_code|default:"—" }}</span> &middot; {% trans "Units per Degen:" %} <strong>{{ product.units_per_degen }} {% trans "pairs" %}</strong> &middot; {% trans "Status:" %} {{ product.get_status_display }} &middot; {% trans "Created:" %} {{ product.created_at|date:"Y-m-d" }}</p>
+    <p class="text-sm text-slate-500">{% trans "Model No:" %} <span class="font-mono font-semibold text-slate-700">{{ product.style_code|default:"—" }}</span> &middot; {% trans "Category:" %} <strong>{{ product.category.name }}</strong> &middot; {% trans "Pairs per Carton:" %} <strong>{{ product.units_per_degen }} {% trans "pairs" %}</strong> &middot; {% trans "Status:" %} {{ product.get_status_display }}</p>
   </div>
   <div class="flex flex-wrap gap-2">
     <a href="{% url 'inventory:product_list' %}" class="px-3.5 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">{% trans "All Products" %}</a>
@@ -21,32 +21,38 @@
 </div>
 
 <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto mb-6">
-  <div class="px-4 py-3 border-b border-slate-200 font-semibold text-slate-800">{% trans "Wholesale Packs & Stock (Degen)" %}</div>
+  <div class="px-4 py-3 border-b border-slate-200 font-semibold text-slate-800">{% trans "Wholesale Packs & Stock (Carton / Pairs)" %}</div>
   <table class="w-full text-left text-sm">
     <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
       <tr>
-        <th class="px-4 py-3 font-semibold">SKU</th>
+        <th class="px-4 py-3 font-semibold">{% trans "Model No" %}</th>
+        <th class="px-4 py-3 font-semibold">{% trans "SKU" %}</th>
         <th class="px-4 py-3 font-semibold">{% trans "Size / Color" %}</th>
         {% if user.is_owner or user.is_manager or user.is_storekeeper %}
-        <th class="px-4 py-3 font-semibold">{% trans "Cost / Degen" %}</th>
+        <th class="px-4 py-3 font-semibold text-right">{% trans "Cost / Carton" %}</th>
         {% endif %}
-        <th class="px-4 py-3 font-semibold">{% trans "Selling Price / Degen" %}</th>
-        <th class="px-4 py-3 font-semibold">{% trans "Stock (Degen / Pairs)" %}</th>
+        <th class="px-4 py-3 font-semibold text-right">{% trans "Selling Price / Carton" %}</th>
+        <th class="px-4 py-3 font-semibold text-right">{% trans "Carton" %}</th>
+        <th class="px-4 py-3 font-semibold text-right">{% trans "Pairs" %}</th>
+        <th class="px-4 py-3 font-semibold">{% trans "Status" %}</th>
         <th class="px-4 py-3 font-semibold text-right">{% trans "Actions" %}</th>
       </tr>
     </thead>
     <tbody class="divide-y divide-slate-100">
       {% for v in variants %}
       <tr class="hover:bg-slate-50">
+        <td class="px-4 py-3 font-mono font-semibold">{{ product.style_code|default:v.sku }}</td>
         <td class="px-4 py-3 font-mono text-xs font-semibold">{{ v.sku }}</td>
         <td class="px-4 py-3">{{ v.size }} &middot; {{ v.color }}</td>
         {% if user.is_owner or user.is_manager or user.is_storekeeper %}
-        <td class="px-4 py-3">{{ store_settings.currency_symbol|default:"KD" }} {{ v.cost_price }}</td>
+        <td class="px-4 py-3 text-right">{{ store_settings.currency_symbol|default:"KD" }} {{ v.cost_price }}</td>
         {% endif %}
-        <td class="px-4 py-3 font-medium">{{ store_settings.currency_symbol|default:"KD" }} {{ v.wholesale_price }}</td>
-        <td class="px-4 py-3">
+        <td class="px-4 py-3 text-right font-medium">{{ store_settings.currency_symbol|default:"KD" }} {{ v.wholesale_price }}</td>
+        <td class="px-4 py-3 text-right font-bold text-slate-900">{{ v.current_stock }}</td>
+        <td class="px-4 py-3 text-right font-semibold text-slate-700">{{ v.current_pairs }}</td>
+        <td class="px-4 py-3 whitespace-nowrap">
           <span class="px-2 py-0.5 rounded-full text-xs font-semibold {% if v.is_out_of_stock %}bg-rose-100 text-rose-800{% elif v.is_low_stock %}bg-amber-100 text-amber-800{% else %}bg-emerald-100 text-emerald-800{% endif %}">
-            {{ v.current_stock }} {% trans "Degen" %} ({{ v.current_pairs }} {% trans "pairs" %}) &middot; {% trans "Min" %} {{ v.reorder_level }}
+            {% if v.is_out_of_stock %}{% trans "Out" %}{% elif v.is_low_stock %}{% trans "Low" %}{% else %}{% trans "OK" %}{% endif %} ({% trans "Min" %} {{ v.reorder_level }})
           </span>
         </td>
         <td class="px-4 py-3 text-right space-x-2 whitespace-nowrap">
@@ -59,7 +65,7 @@
       </tr>
       {% empty %}
       <tr>
-        <td colspan="6" class="px-4 py-6 text-center text-slate-500">{% trans "No wholesale packs added yet. Add one below." %}</td>
+        <td colspan="9" class="px-4 py-6 text-center text-slate-500">{% trans "No wholesale packs added yet. Add one below." %}</td>
       </tr>
       {% endfor %}
     </tbody>
@@ -86,5 +92,20 @@
     </div>
   </form>
 </div>
+<script>
+(function() {
+  const cEl = document.getElementById("id_carton_stock");
+  const pEl = document.getElementById("id_pairs_stock");
+  const ppc = {{ product.units_per_degen|default:24 }};
+  if (!cEl || !pEl) return;
+  let manual = false;
+  pEl.addEventListener("input", () => { manual = pEl.value.trim() !== ""; });
+  cEl.addEventListener("input", () => {
+    manual = false;
+    const cartons = parseInt(cEl.value || "0", 10);
+    if (!Number.isNaN(cartons) && cartons >= 0) pEl.value = cartons > 0 ? String(cartons * Math.max(ppc, 1)) : "";
+  });
+})();
+</script>
 {% endif %}
 {% endblock %}
