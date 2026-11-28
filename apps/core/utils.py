@@ -1,5 +1,6 @@
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
+import ipaddress
 from django.db import transaction
 
 THREE_PLACES = Decimal("0.001")
@@ -88,14 +89,34 @@ def get_financial_year(on_date: date | None = None, start_month: int = 4) -> str
     return f"{start_year}-{end_year_short}"
 
 
+def _normalize_ip(raw_ip: str | None) -> str | None:
+    """Validate and strip optional port suffixes so PostgreSQL inet columns never reject proxy headers."""
+    if not raw_ip:
+        return None
+    candidate = raw_ip.strip()
+    if not candidate:
+        return None
+    if candidate.startswith("[") and "]" in candidate:
+        candidate = candidate[1:candidate.index("]")]
+    elif candidate.count(":") == 1 and "." in candidate:
+        candidate = candidate.split(":", 1)[0]
+    try:
+        return str(ipaddress.ip_address(candidate))
+    except ValueError:
+        return None
+
+
 def get_client_ip(request) -> str | None:
-    """Extract client IP address from Django request."""
+    """Extract and validate client IP address from Django request."""
     if not request:
         return None
     x_forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
     if x_forwarded_for:
-        return x_forwarded_for.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR")
+        for part in x_forwarded_for.split(","):
+            parsed = _normalize_ip(part)
+            if parsed:
+                return parsed
+    return _normalize_ip(request.META.get("REMOTE_ADDR"))
 
 
 @transaction.atomic

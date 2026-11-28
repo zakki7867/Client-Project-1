@@ -39,15 +39,17 @@ class DashboardHomeView(LoginRequiredMixin, TemplateView):
 
         monthly_desc = list(summary["monthly_sales"]) if can_view_receivables else []
         monthly_asc = list(reversed(monthly_desc))
-        max_sales = max([m["total"] for m in monthly_asc], default=Decimal("0.00"))
-        chart_bars = [
-            {
-                "label": m["month"].strftime("%b %Y") if m["month"] else "",
-                "total": m["total"],
-                "pct": max(int((m["total"] / max_sales) * 100), 6) if (max_sales > 0 and m["total"] > 0) else 0,
-            }
-            for m in monthly_asc
-        ]
+        max_sales = max([money_round(m.get("total") or 0) for m in monthly_asc], default=Decimal("0.000"))
+        chart_bars = []
+        for m in monthly_asc:
+            m_total = money_round(m.get("total") or 0)
+            chart_bars.append(
+                {
+                    "label": m["month"].strftime("%b %Y") if m.get("month") else "",
+                    "total": m_total,
+                    "pct": max(int((m_total / max_sales) * 100), 6) if (max_sales > 0 and m_total > 0) else 0,
+                }
+            )
 
         total_qty = StockMovement.objects.aggregate(t=Coalesce(Sum("signed_quantity"), Value(0)))["t"] or 0
         total_products = Product.objects.count()

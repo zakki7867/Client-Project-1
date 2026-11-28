@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 import io
 import pytest
@@ -6,11 +7,14 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import models
+from django.test import RequestFactory
 from django.urls import reverse
+from django.views.defaults import server_error
 from PIL import Image
 
+from apps.audit.services import log_audit
 from apps.core.models import StoreLocation, StoreSettings
-from apps.core.utils import amount_in_words_kwd, kd_fils_parts
+from apps.core.utils import amount_in_words_kwd, get_client_ip, kd_fils_parts
 from apps.core.validators import validate_image_upload, validate_receipt_upload
 from apps.customers.models import Customer
 from apps.inventory.models import Brand, Category, Product, ProductVariant
@@ -100,3 +104,31 @@ def test_kuwait_wholesale_no_tax_kwd_3_decimals_and_words(owner_user):
     assert amount_in_words_kwd(Decimal("268.000")) == "Two Hundred and Sixty-Eight Kuwaiti Dinars Only"
     assert amount_in_words_kwd(Decimal("52.250")) == "Fifty-Two Kuwaiti Dinars and Two Hundred and Fifty Fils Only"
     assert kd_fils_parts(Decimal("268.000")) == ("268", "000")
+
+
+@pytest.mark.django_db
+def test_client_ip_normalization_audit_json_safety_and_500_template(owner_user):
+    rf = RequestFactory()
+    assert get_client_ip(rf.get("/", HTTP_X_FORWARDED_FOR="198.51.100.10:54321, 10.0.0.1")) == "198.51.100.10"
+    assert get_client_ip(rf.get("/", HTTP_X_FORWARDED_FOR="[2001:db8::1]:443")) == "2001:db8::1"
+    assert get_client_ip(rf.get("/", HTTP_X_FORWARDED_FOR="unknown, 10.0.0.2")) == "10.0.0.2"
+    assert get_client_ip(rf.get("/", REMOTE_ADDR="invalid-ip")) is None
+
+    req_bad_ip = rf.get("/", HTTP_X_FORWARDED_FOR="not-an-ip", REMOTE_ADDR="also-bad")
+    entry = log_audit(
+        user=owner_user,
+        action="UPDATE",
+        instance=owner_user,
+        changes={"as_of": date(2026, 11, 28), "amount": Decimal("12.345")},
+        request=req_bad_ip,
+        notes="IP & JSON normalization test",
+    )
+    assert entry.ip_address is None
+    assert entry.changes == {"as_of": "2026-11-28", "amount": "12.345"}
+
+    resp_500 = server_error(rf.get("/"))
+    assert resp_500.status_code == 500
+    body = resp_500.content.decode()
+    assert "MARINA SHOES encountered an unexpected server error" in body
+    assert "Traceback" not in body
+    assert "SECRET_KEY" not in body
