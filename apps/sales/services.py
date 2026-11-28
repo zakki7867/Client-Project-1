@@ -4,12 +4,12 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
-from apps.core.models import StoreLocation, StoreSettings
+from apps.core.models import StoreLocation
 from apps.core.utils import money_round, next_sequence_number
 from apps.inventory.models import StockMovement
 from apps.inventory.services import record_stock_movement
 from apps.invoicing.services import create_credit_note, create_invoice, issue_refund
-from .models import PriceList, SalesExchange, SalesOrder, SalesOrderItem, SalesReturn, SalesReturnItem
+from .models import SalesExchange, SalesOrder, SalesOrderItem, SalesReturn, SalesReturnItem
 
 
 def _next_sales_num(model_cls, prefix: str) -> str:
@@ -23,9 +23,7 @@ def create_sales_order(
     items_data: list[dict],
     user,
     location: StoreLocation | None = None,
-    price_list: str | None = None,
-    tax_mode: str | None = None,
-    invoice_discount: Decimal = Decimal("0.00"),
+    invoice_discount: Decimal = Decimal("0.000"),
     order_date=None,
     notes: str = "",
 ) -> SalesOrder:
@@ -34,18 +32,11 @@ def create_sales_order(
     if not customer.is_active or customer.is_deleted:
         raise ValidationError("Cannot create a sales order for an inactive or archived customer.")
 
-    store = StoreSettings.get_settings()
     resolved_loc = location or StoreLocation.get_default()
-    resolved_price_list = price_list or (
-        PriceList.WHOLESALE if customer.customer_type == customer.CustomerType.WHOLESALE else PriceList.RETAIL
-    )
-    resolved_tax_mode = tax_mode or store.default_tax_mode
     so = SalesOrder.objects.create(
         order_number=_next_sales_num(SalesOrder, "SO"),
         customer=customer,
         location=resolved_loc,
-        price_list=resolved_price_list,
-        tax_mode=resolved_tax_mode,
         order_date=order_date or timezone.localdate(),
         status=SalesOrder.Status.CONFIRMED,
         invoice_discount=money_round(invoice_discount),
@@ -53,8 +44,8 @@ def create_sales_order(
         created_by=user,
     )
 
-    subtotal = Decimal("0.00")
-    discount_total = Decimal("0.00")
+    subtotal = Decimal("0.000")
+    discount_total = Decimal("0.000")
 
     for row in items_data:
         variant = row["variant"]
@@ -62,11 +53,10 @@ def create_sales_order(
             raise ValidationError(f"Variant {variant.sku} is inactive or archived.")
         qty = int(row["quantity"])
         if qty <= 0:
-            raise ValidationError("Item quantity must be at least 1.")
-        default_price = variant.wholesale_price if resolved_price_list == PriceList.WHOLESALE else variant.retail_price
-        unit_price = money_round(row.get("unit_price") if row.get("unit_price") is not None else default_price)
-        if unit_price < Decimal("0.00"):
-            raise ValidationError(f"Unit price for {variant.sku} cannot be negative.")
+            raise ValidationError("Degen quantity must be at least 1.")
+        unit_price = money_round(row.get("unit_price") if row.get("unit_price") is not None else variant.wholesale_price)
+        if unit_price < Decimal("0.000"):
+            raise ValidationError(f"Price per Degen for {variant.sku} cannot be negative.")
         disc_pct = Decimal(str(row.get("discount_percent") or "0.00"))
         gross = money_round(Decimal(qty) * unit_price)
         disc_amt = money_round(gross * disc_pct / Decimal("100.00"))
@@ -85,7 +75,7 @@ def create_sales_order(
 
     so.subtotal = money_round(subtotal)
     so.discount_total = money_round(discount_total)
-    so.grand_total = max(money_round(subtotal - discount_total - so.invoice_discount), Decimal("0.00"))
+    so.grand_total = max(money_round(subtotal - discount_total - so.invoice_discount), Decimal("0.000"))
     so.save(update_fields=["subtotal", "discount_total", "grand_total", "updated_at"])
     return so
 
@@ -113,8 +103,6 @@ def convert_sales_order_to_invoice(
     return create_invoice(
         customer=sales_order.customer,
         location=sales_order.location,
-        price_list=sales_order.price_list,
-        tax_mode=sales_order.tax_mode,
         invoice_discount=sales_order.invoice_discount,
         items_data=items_data,
         sales_order=sales_order,
@@ -173,13 +161,11 @@ def process_sales_return(
                 f"Total return qty ({already_returned + qty}) exceeds invoiced qty ({inv_item.quantity}) for {variant.sku}."
             )
 
-        billed_base = inv_item.line_total if invoice.tax_mode == StoreSettings.TaxMode.INCLUSIVE else inv_item.taxable_value
         if qty == inv_item.quantity and already_returned == 0:
-            prorated_gross = money_round(billed_base)
+            prorated_gross = money_round(inv_item.line_total)
         else:
-            prorated_gross = money_round(billed_base * Decimal(qty) / Decimal(inv_item.quantity))
+            prorated_gross = money_round(inv_item.line_total * Decimal(qty) / Decimal(inv_item.quantity))
         unit_price = money_round(prorated_gross / Decimal(qty))
-        tax_rate = inv_item.tax_rate
         line_total = prorated_gross
 
         SalesReturnItem.objects.create(
@@ -187,7 +173,6 @@ def process_sales_return(
             variant=variant,
             quantity=qty,
             unit_price=unit_price,
-            tax_rate=tax_rate,
             line_total=line_total,
         )
 
@@ -221,7 +206,6 @@ def process_sales_return(
                 "quantity": qty,
                 "unit_price": unit_price,
                 "gross_amount": prorated_gross,
-                "tax_rate": tax_rate,
             }
         )
 
@@ -279,8 +263,7 @@ def process_sales_exchange(
     replacement_inv = create_invoice(
         customer=original_invoice.customer,
         location=original_invoice.location,
-        price_list=original_invoice.price_list,
-        tax_mode=original_invoice.tax_mode,
+        invoice_type=original_invoice.invoice_type,
         items_data=replacement_items,
         notes=f"Exchange replacement for {original_invoice.invoice_number}",
         user=user,

@@ -14,11 +14,9 @@ class CustomerSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "name",
-            "customer_type",
             "phone",
             "whatsapp_number",
             "email",
-            "gstin",
             "address",
             "city",
             "state_code",
@@ -49,7 +47,7 @@ class CustomerViewSet(viewsets.ModelViewSet):
             user=self.request.user,
             action=AuditLog.Action.CREATE,
             instance=obj,
-            changes={"name": obj.name, "type": obj.customer_type},
+            changes={"name": obj.name, "phone": obj.phone},
             request=self.request,
             notes="Created customer via API",
         )

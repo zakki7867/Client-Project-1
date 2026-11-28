@@ -13,7 +13,7 @@ from .models import StoreLocation, StoreSettings
 
 
 class StoreSettingsView(RoleRequiredMixin, View):
-    """Owner-only view for configuring store info, tax state, GST mode, and stock rules."""
+    """Owner-only view for configuring wholesale store identity, region, numbering, and stock rules."""
 
     allowed_roles = (User.Role.OWNER,)
     template_name = "core/store_settings.html"
@@ -26,7 +26,6 @@ class StoreSettingsView(RoleRequiredMixin, View):
     def post(self, request):
         settings_obj = StoreSettings.get_settings()
         old_allow_negative = settings_obj.allow_negative_stock
-        old_tax_mode = settings_obj.default_tax_mode
         form = StoreSettingsForm(request.POST, instance=settings_obj)
         if form.is_valid():
             updated = form.save()
@@ -36,10 +35,9 @@ class StoreSettingsView(RoleRequiredMixin, View):
                 instance=updated,
                 changes={
                     "allow_negative_stock": [old_allow_negative, updated.allow_negative_stock],
-                    "default_tax_mode": [old_tax_mode, updated.default_tax_mode],
                 },
                 request=request,
-                notes="Updated store settings",
+                notes="Updated wholesale store settings",
             )
             messages.success(request, "Store settings saved successfully.")
             return redirect("core:store_settings")

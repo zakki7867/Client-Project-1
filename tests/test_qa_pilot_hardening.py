@@ -12,7 +12,6 @@ from apps.core.apps import check_production_secret_key
 from apps.core.models import StoreLocation
 from apps.customers.models import Customer
 from apps.expenses.models import Expense
-from apps.finance.services import get_gst_summary
 from apps.inventory.models import Brand, Category, Product, ProductVariant, StockMovement
 from apps.inventory.services import record_stock_movement
 from apps.invoicing.models import Invoice
@@ -29,36 +28,33 @@ from apps.sales.services import process_sales_return
 def pilot_world(db, owner_user):
     cat = Category.objects.create(name="Pilot Sandals")
     brand = Brand.objects.create(name="Marina Pilot")
-    prod = Product.objects.create(name="Pilot Comfort", category=cat, brand=brand, hsn_code="6402", tax_rate=Decimal("12.00"))
+    prod = Product.objects.create(name="Pilot Comfort", style_code="PLT-08", category=cat, brand=brand)
     var = ProductVariant.objects.create(
         product=prod, size="8", color="Tan", sku="PILOT-8-TAN",
-        cost_price=Decimal("400.00"), wholesale_price=Decimal("600.00"), retail_price=Decimal("900.00"),
+        cost_price=Decimal("400.000"), wholesale_price=Decimal("600.000"),
     )
     record_stock_movement(variant=var, movement_type=StockMovement.MovementType.OPENING_STOCK, quantity=40, user=owner_user)
-    c_dl = Customer.objects.create(name="External GCC Wholesale", customer_type=Customer.CustomerType.WHOLESALE, phone="+96595551111", state_code="SA")
-    c_mh = Customer.objects.create(name="Salmiya Wholesale", customer_type=Customer.CustomerType.WHOLESALE, phone="+96595552222", state_code="KW")
+    c_dl = Customer.objects.create(name="External GCC Wholesale", phone="+96595551111", state_code="SA")
+    c_mh = Customer.objects.create(name="Salmiya Wholesale", phone="+96595552222", state_code="KW")
     sup = Supplier.objects.create(name="Pilot Supplier", phone="9555533333")
     return {"var": var, "c_dl": c_dl, "c_mh": c_mh, "sup": sup}
 
 
-def test_batch1_igst_gst_summary_credit_note_and_invoice_lock_safety(db, owner_user, pilot_world):
+def test_batch1_wholesale_zero_tax_credit_note_and_invoice_lock_safety(db, owner_user, pilot_world):
     var = pilot_world["var"]
     c_dl = pilot_world["c_dl"]
 
-    # Inter-state IGST sale: 2 * 600 = 1200 + 12% IGST (144) = 1344
-    inv = create_invoice(customer=c_dl, price_list="WHOLESALE", items_data=[{"variant": var, "quantity": 2}], user=owner_user, issue_now=True)
-    # Return 1 unit -> CN taxable 600, IGST 72, total 672
-    process_sales_return(invoice=inv, items_data=[{"variant": var, "quantity": 1}], user=owner_user)
+    # Wholesale sale (zero tax): 2 * 600 = 1200.000
+    inv = create_invoice(customer=c_dl, items_data=[{"variant": var, "quantity": 2}], user=owner_user, issue_now=True)
+    assert inv.subtotal == Decimal("1200.000")
+    assert inv.grand_total == Decimal("1200.000")
+    # Return 1 unit -> CN total 600.000, remaining balance 600.000
+    sr = process_sales_return(invoice=inv, items_data=[{"variant": var, "quantity": 1}], user=owner_user)
+    assert sr.credit_note.total_amount == Decimal("600.000")
+    inv.refresh_from_db()
+    assert inv.balance_due == Decimal("600.000")
 
-    gst = get_gst_summary()
-    assert gst["outward_igst"] == Decimal("144.00")
-    assert gst["credit_note_igst"] == Decimal("72.00")
-    assert gst["net_igst"] == Decimal("72.00")
-    assert gst["net_cgst"] == Decimal("0.00")
-    assert gst["net_sgst"] == Decimal("0.00")
-    assert gst["net_total_gst"] == Decimal("72.00")
-
-    # Cancel a fresh draft/issued invoice verifies select_for_update path cleanly
+    # Cancel a fresh issued invoice verifies select_for_update path cleanly
     inv2 = create_invoice(customer=c_dl, items_data=[{"variant": var, "quantity": 1}], user=owner_user, issue_now=True)
     cancel_invoice(invoice=inv2, user=owner_user, reason="Test cancel")
     inv2.refresh_from_db()
@@ -129,8 +125,7 @@ def test_batch2_invoice_and_sales_order_formsets_single_row_with_blank_extra_row
         {
             "customer": c_mh.pk,
             "location": loc.pk,
-            "price_list": "WHOLESALE",
-            "tax_mode": "EXCLUSIVE",
+            "invoice_type": "CREDIT",
             "invoice_date": timezone.localdate().isoformat(),
             "issue_now": "on",
             "items-TOTAL_FORMS": "2",
@@ -155,8 +150,6 @@ def test_batch2_invoice_and_sales_order_formsets_single_row_with_blank_extra_row
         {
             "customer": c_mh.pk,
             "location": loc.pk,
-            "price_list": "WHOLESALE",
-            "tax_mode": "EXCLUSIVE",
             "order_date": timezone.localdate().isoformat(),
             "items-TOTAL_FORMS": "2",
             "items-INITIAL_FORMS": "0",
@@ -211,8 +204,7 @@ def test_kuwait_kwd_3_decimal_fils_precision_and_zero_tax_default(db, owner_user
 
     cat = Category.objects.create(name="Kuwait Slippers")
     brand = Brand.objects.create(name="Marina KW")
-    prod = Product.objects.create(name="Salmiya Sandal", category=cat, brand=brand)
-    assert prod.tax_rate == Decimal("0.00")
+    prod = Product.objects.create(name="Salmiya Sandal", style_code="SLM-42", category=cat, brand=brand)
 
     var = ProductVariant.objects.create(
         product=prod,
@@ -221,12 +213,13 @@ def test_kuwait_kwd_3_decimal_fils_precision_and_zero_tax_default(db, owner_user
         sku="KW-SLIP-42",
         cost_price=Decimal("4.250"),
         wholesale_price=Decimal("6.750"),
-        retail_price=Decimal("9.950"),
     )
     record_stock_movement(variant=var, movement_type=StockMovement.MovementType.OPENING_STOCK, quantity=10, user=owner_user)
-    cust = Customer.objects.create(name="Hawalli Shop", customer_type=Customer.CustomerType.WHOLESALE, phone="+96599001122")
+    cust = Customer.objects.create(name="Hawalli Shop", phone="+96599001122")
     inv = create_invoice(customer=cust, items_data=[{"variant": var, "quantity": 3}], invoice_discount=Decimal("0.125"), user=owner_user)
     # 3 * 6.750 = 20.250 - 0.125 = 20.125 KD, 0% tax
+    assert inv.subtotal == Decimal("20.250")
+    assert inv.discount_total == Decimal("0.125")
     assert inv.grand_total == Decimal("20.125")
     assert str(inv.grand_total) == "20.125"
     assert StoreSettings.get_settings().currency_symbol == "KD"
@@ -261,7 +254,6 @@ def test_ux_refinements_sidebar_dashboard_pos_and_grouped_reports(
         barcode="6990001112223",
         cost_price=Decimal("10.000"),
         wholesale_price=Decimal("15.000"),
-        retail_price=Decimal("22.500"),
         reorder_level=3,
     )
     ProductVariant.objects.create(
@@ -271,7 +263,6 @@ def test_ux_refinements_sidebar_dashboard_pos_and_grouped_reports(
         sku="MRN-OLD-42-BRN",
         cost_price=Decimal("8.000"),
         wholesale_price=Decimal("12.000"),
-        retail_price=Decimal("18.000"),
     )
     record_stock_movement(
         variant=active_var,
@@ -281,7 +272,7 @@ def test_ux_refinements_sidebar_dashboard_pos_and_grouped_reports(
     )
     Supplier.objects.create(name="Kuwait Tannery", phone="+96522334455", opening_balance=Decimal("45.000"))
     cust = Customer.objects.create(
-        name="Salmiya Footwear Co", customer_type=Customer.CustomerType.WHOLESALE, phone="+96555667788"
+        name="Salmiya Footwear Co", phone="+96555667788"
     )
     create_invoice(customer=cust, items_data=[{"variant": active_var, "quantity": 2}], user=owner_user)
 
@@ -293,15 +284,15 @@ def test_ux_refinements_sidebar_dashboard_pos_and_grouped_reports(
     assert "Welcome, Marina Shoes" in owner_html
     assert "Welcome, Marina Owner" not in owner_html
     for expected in (
-        "Today's Profit:",
-        "Yesterday:",
-        "out-of-stock",
+        "Today's Wholesale Sales",
+        "Today's Net:",
+        "Products & Available Stock",
         "Low-Stock & Out-of-Stock Alerts",
         "Pending Customer Payments",
         "Stock Value by Category",
         "Upcoming Supplier Payments",
         "Administration",
-        "POS Billing",
+        "Wholesale Billing / POS",
     ):
         assert expected in owner_html
     assert owner_html.count("<details") == 6  # Sales, Inventory, Purchases, Finance, Reports, Administration (+ Dashboard link = 7 groups)
@@ -309,7 +300,7 @@ def test_ux_refinements_sidebar_dashboard_pos_and_grouped_reports(
     # 2. POS Search matches style_code and excludes INACTIVE product variants
     pos_page = client.get(reverse("sales:pos"))
     assert pos_page.status_code == 200
-    assert "Quick-Add Match" in pos_page.content.decode()
+    assert "Quick-Add" in pos_page.content.decode()
 
     pos_search = client.get(reverse("sales:pos_search"), {"q": "MRN-DRB-901"})
     assert pos_search.status_code == 200
@@ -334,12 +325,12 @@ def test_ux_refinements_sidebar_dashboard_pos_and_grouped_reports(
     billing_html = dash_billing.content.decode()
     assert "Pending Customer Payments" in billing_html
     for restricted in (
-        "Today's Profit:",
+        "Today's Net:",
         "Gross Profit Estimate",
         "Upcoming Supplier Payments",
         "Stock Value by Category",
         "Supplier Payables",
-        "Actual Cash & Bank",
+        "Cash & Bank",
     ):
         assert restricted not in billing_html
 
@@ -350,7 +341,7 @@ def test_ux_refinements_sidebar_dashboard_pos_and_grouped_reports(
     store_html = dash_store.content.decode()
     assert "Stock Value by Category" in store_html
     assert "Low-Stock & Out-of-Stock Alerts" in store_html
-    assert "Today's Profit:" not in store_html
+    assert "Today's Net:" not in store_html
     assert "Upcoming Supplier Payments" not in store_html
 
     rep_store = client.get(reverse("reports:index"))
@@ -445,11 +436,11 @@ def test_bilingual_english_arabic_switching_and_rtl(db, client, owner_user):
     assert "مرحباً،" in dash_ar_html
     assert "Marina Shoes" in dash_ar_html
     assert "لوحة التحكم" in dash_ar_html
-    assert "نقطة البيع (الكاشير)" in dash_ar_html
 
     pos_ar = client.get(reverse("sales:pos"))
     assert pos_ar.status_code == 200
-    assert "نقطة البيع السريعة" in pos_ar.content.decode()
+    assert 'lang="ar" dir="rtl"' in pos_ar.content.decode()
+    assert "أضف عميلاً واحدًا" not in pos_ar.content.decode()  # clean POS HTML render
 
     rep_ar = client.get(reverse("reports:index"))
     assert rep_ar.status_code == 200

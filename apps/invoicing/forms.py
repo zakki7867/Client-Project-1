@@ -1,16 +1,16 @@
 from django import forms
 from django.forms import formset_factory
-from apps.core.models import StoreLocation, StoreSettings
+from apps.core.models import StoreLocation
 from apps.customers.models import Customer
 from apps.inventory.models import ProductVariant
-from apps.sales.models import PriceList
+from apps.payments.models import CustomerPayment
+from .models import Invoice
 
 
 class InvoiceCreateForm(forms.Form):
     customer = forms.ModelChoiceField(queryset=Customer.objects.filter(is_active=True).order_by("name"))
     location = forms.ModelChoiceField(queryset=StoreLocation.objects.filter(is_active=True))
-    price_list = forms.ChoiceField(choices=PriceList.choices)
-    tax_mode = forms.ChoiceField(choices=StoreSettings.TaxMode.choices)
+    invoice_type = forms.ChoiceField(choices=Invoice.InvoiceType.choices, initial=Invoice.InvoiceType.CREDIT)
     invoice_date = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}))
     due_date = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
     place_of_supply_state = forms.CharField(
@@ -20,6 +20,17 @@ class InvoiceCreateForm(forms.Form):
         help_text="Leave blank to use customer's governorate/region code.",
     )
     invoice_discount = forms.DecimalField(max_digits=13, decimal_places=3, min_value=0, initial=0, required=False)
+    amount_paid = forms.DecimalField(
+        max_digits=13,
+        decimal_places=3,
+        min_value=0,
+        required=False,
+        label="Amount Paid Now (KD)",
+        help_text="Cash Invoice auto-pays full total when left blank; Credit Invoice defaults to 0.000.",
+    )
+    payment_mode = forms.ChoiceField(choices=CustomerPayment.PaymentMode.choices, required=False, initial=CustomerPayment.PaymentMode.CASH)
+    received_by = forms.CharField(max_length=120, required=False, label="Received By")
+    salesman_name = forms.CharField(max_length=120, required=False, label="Salesman")
     notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 2}))
     issue_now = forms.BooleanField(initial=True, required=False, label="Issue immediately (deduct stock & generate invoice #)")
 
@@ -30,13 +41,14 @@ class InvoiceLineForm(forms.Form):
         .select_related("product", "product__brand")
         .order_by("product__name", "size")
     )
-    quantity = forms.IntegerField(min_value=1, widget=forms.NumberInput(attrs={"min": "1", "placeholder": "1"}))
+    quantity = forms.IntegerField(min_value=1, label="Degen Qty", widget=forms.NumberInput(attrs={"min": "1", "placeholder": "1"}))
     unit_price = forms.DecimalField(
         max_digits=13,
         decimal_places=3,
         min_value=0,
         required=False,
-        help_text="Leave blank for automatic wholesale/retail price.",
+        label="Price / Degen (KD)",
+        help_text="Leave blank for automatic wholesale price per Degen.",
     )
     discount_percent = forms.DecimalField(
         max_digits=5,

@@ -99,7 +99,7 @@ def get_ledger_book(*, modes: tuple[str, ...], start_date: date | None = None, e
 
 
 def get_profit_and_loss(*, start_date: date | None = None, end_date: date | None = None) -> dict:
-    """Compute Net Revenue (ex-tax), COGS, Gross Profit, Expenses, and Net Profit."""
+    """Compute Wholesale Net Revenue, COGS, Gross Profit, Expenses, and Net Profit (no tax)."""
     inv_qs = Invoice.objects.filter(status__in=[Invoice.Status.ISSUED, Invoice.Status.PARTIAL, Invoice.Status.PAID])
     cn_qs = CreditNote.objects.all()
     exp_qs = Expense.objects.all()
@@ -113,84 +113,30 @@ def get_profit_and_loss(*, start_date: date | None = None, end_date: date | None
         cn_qs = cn_qs.filter(issue_date__lte=end_date)
         exp_qs = exp_qs.filter(expense_date__lte=end_date)
 
-    gross_sales_taxable = money_round(inv_qs.aggregate(t=Sum("taxable_amount"))["t"] or Decimal("0.00"))
-    returns_taxable = money_round(cn_qs.aggregate(t=Sum("taxable_amount"))["t"] or Decimal("0.00"))
-    net_revenue = money_round(gross_sales_taxable - returns_taxable)
+    gross_sales = money_round(inv_qs.aggregate(t=Sum("grand_total"))["t"] or Decimal("0.000"))
+    returns_total = money_round(cn_qs.aggregate(t=Sum("total_amount"))["t"] or Decimal("0.000"))
+    net_revenue = money_round(gross_sales - returns_total)
 
-    cogs_out = Decimal("0.00")
+    cogs_out = Decimal("0.000")
     for it in InvoiceItem.objects.filter(invoice__in=inv_qs).select_related("variant"):
         cogs_out += Decimal(it.quantity) * it.variant.cost_price
-    cogs_returned = Decimal("0.00")
+    cogs_returned = Decimal("0.000")
     for cit in CreditNoteItem.objects.filter(credit_note__in=cn_qs).select_related("variant"):
         cogs_returned += Decimal(cit.quantity) * cit.variant.cost_price
     cogs = money_round(cogs_out - cogs_returned)
 
     gross_profit = money_round(net_revenue - cogs)
-    total_expenses = money_round(exp_qs.aggregate(t=Sum("amount"))["t"] or Decimal("0.00"))
+    total_expenses = money_round(exp_qs.aggregate(t=Sum("amount"))["t"] or Decimal("0.000"))
     net_profit = money_round(gross_profit - total_expenses)
 
     return {
-        "gross_sales_taxable": gross_sales_taxable,
-        "returns_taxable": returns_taxable,
+        "gross_sales": gross_sales,
+        "returns_total": returns_total,
         "net_revenue": net_revenue,
         "cogs": cogs,
         "gross_profit": gross_profit,
         "total_expenses": total_expenses,
         "net_profit": net_profit,
-    }
-
-
-def get_gst_summary(*, start_date: date | None = None, end_date: date | None = None) -> dict:
-    inv_qs = Invoice.objects.filter(status__in=[Invoice.Status.ISSUED, Invoice.Status.PARTIAL, Invoice.Status.PAID])
-    cn_qs = CreditNote.objects.all()
-    if start_date:
-        inv_qs = inv_qs.filter(invoice_date__gte=start_date)
-        cn_qs = cn_qs.filter(issue_date__gte=start_date)
-    if end_date:
-        inv_qs = inv_qs.filter(invoice_date__lte=end_date)
-        cn_qs = cn_qs.filter(issue_date__lte=end_date)
-
-    inv_agg = inv_qs.aggregate(
-        taxable=Sum("taxable_amount"),
-        cgst=Sum("cgst_total"),
-        sgst=Sum("sgst_total"),
-        igst=Sum("igst_total"),
-    )
-    cn_agg = cn_qs.aggregate(
-        taxable=Sum("taxable_amount"),
-        cgst=Sum("cgst_total"),
-        sgst=Sum("sgst_total"),
-        igst=Sum("igst_total"),
-    )
-
-    out_taxable = money_round(inv_agg["taxable"] or Decimal("0.00"))
-    out_cgst = money_round(inv_agg["cgst"] or Decimal("0.00"))
-    out_sgst = money_round(inv_agg["sgst"] or Decimal("0.00"))
-    out_igst = money_round(inv_agg["igst"] or Decimal("0.00"))
-
-    cn_taxable = money_round(cn_agg["taxable"] or Decimal("0.00"))
-    cn_cgst = money_round(cn_agg["cgst"] or Decimal("0.00"))
-    cn_sgst = money_round(cn_agg["sgst"] or Decimal("0.00"))
-    cn_igst = money_round(cn_agg["igst"] or Decimal("0.00"))
-
-    net_cgst = money_round(out_cgst - cn_cgst)
-    net_sgst = money_round(out_sgst - cn_sgst)
-    net_igst = money_round(out_igst - cn_igst)
-
-    return {
-        "outward_taxable": out_taxable,
-        "outward_cgst": out_cgst,
-        "outward_sgst": out_sgst,
-        "outward_igst": out_igst,
-        "credit_note_taxable": cn_taxable,
-        "credit_note_cgst": cn_cgst,
-        "credit_note_sgst": cn_sgst,
-        "credit_note_igst": cn_igst,
-        "net_taxable": money_round(out_taxable - cn_taxable),
-        "net_cgst": net_cgst,
-        "net_sgst": net_sgst,
-        "net_igst": net_igst,
-        "net_total_gst": money_round(net_cgst + net_sgst + net_igst),
     }
 
 

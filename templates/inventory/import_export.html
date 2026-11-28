@@ -5,7 +5,7 @@
 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
   <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
     <h1 class="text-xl font-bold text-slate-900 mb-2">{% trans "Import Products & Variants" %}</h1>
-    <p class="text-xs text-slate-500 mb-4">{% trans "Columns supported:" %} <code>Product, Brand, Category, Gender, ItemCode, Tax%, Size, Color, SKU, Barcode, Cost, Wholesale, Retail, Reorder Level, Opening Stock</code>.</p>
+    <p class="text-xs text-slate-500 mb-4">{% trans "Columns supported:" %} <code>Product, Model No, Brand, Category, Units Per Degen, Gender, Size, Color, SKU, Barcode, Cost, Wholesale, Reorder Level, Opening Stock</code>.</p>
     <form method="post" enctype="multipart/form-data" class="space-y-4">
       {% csrf_token %}
       {{ form.as_p }}

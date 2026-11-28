@@ -2,38 +2,52 @@
 {% load i18n %}
 {% block title %}{% trans "Low-Stock Alerts" %} — {{ store_settings.store_name|default:"MARINA SHOES" }}{% endblock %}
 {% block content %}
-<div class="mb-5 flex items-center justify-between">
+<div class="mb-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
   <div>
-    <h1 class="text-2xl font-bold text-slate-900">{% trans "Low-Stock Alerts" %}</h1>
-    <p class="text-sm text-slate-500">{% trans "Variants at or below their reorder level" %}</p>
+    <h1 class="text-2xl font-bold text-slate-900">{% trans "Stock Alerts" %}</h1>
+    <p class="text-sm text-slate-500">{% trans "Wholesale products at or below low-stock threshold (Degen)" %}</p>
   </div>
-  <a href="{% url 'inventory:product_list' %}" class="px-4 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">{% trans "All Products" %}</a>
+  <div class="flex flex-wrap gap-2">
+    <a href="{% url 'inventory:low_stock' %}" class="px-3.5 py-2 rounded-lg text-sm font-semibold {% if request.GET.filter != 'out' %}bg-amber-600 text-white{% else %}bg-amber-50 text-amber-800 border border-amber-200{% endif %}">{% trans "All Alerts" %} ({{ low_count|add:out_count }})</a>
+    <a href="{% url 'inventory:low_stock' %}?filter=out" class="px-3.5 py-2 rounded-lg text-sm font-semibold {% if request.GET.filter == 'out' %}bg-rose-600 text-white{% else %}bg-rose-50 text-rose-700 border border-rose-200{% endif %}">{% trans "Out of Stock" %} ({{ out_count }})</a>
+    <a href="{% url 'inventory:product_list' %}" class="px-4 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">{% trans "All Inventory" %}</a>
+  </div>
 </div>
 
 <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
   <table class="w-full text-left text-sm">
     <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
       <tr>
-        <th class="px-4 py-3 font-semibold">SKU</th>
+        <th class="px-4 py-3 font-semibold">{% trans "Model No." %}</th>
         <th class="px-4 py-3 font-semibold">{% trans "Product" %}</th>
-        <th class="px-4 py-3 font-semibold">{% trans "Size / Color" %}</th>
-        <th class="px-4 py-3 font-semibold">{% trans "Current Stock" %}</th>
-        <th class="px-4 py-3 font-semibold">{% trans "Reorder Level" %}</th>
+        <th class="px-4 py-3 font-semibold">{% trans "SKU" %}</th>
+        <th class="px-4 py-3 font-semibold text-right">{% trans "Stock (Degen)" %}</th>
+        <th class="px-4 py-3 font-semibold text-right">{% trans "Pairs" %}</th>
+        <th class="px-4 py-3 font-semibold text-right">{% trans "Alert Threshold" %}</th>
+        <th class="px-4 py-3 font-semibold">{% trans "Status" %}</th>
       </tr>
     </thead>
     <tbody class="divide-y divide-slate-100">
       {% for v in variants %}
       <tr class="hover:bg-slate-50">
-        <td class="px-4 py-3 font-mono text-xs font-semibold">
+        <td class="px-4 py-3 font-mono font-semibold">{{ v.product.style_code|default:v.sku }}</td>
+        <td class="px-4 py-3">{{ v.product.name }} <span class="text-xs text-slate-400">({{ v.size }} / {{ v.color }})</span></td>
+        <td class="px-4 py-3 font-mono text-xs">
           <a href="{% url 'inventory:variant_history' v.pk %}" class="text-sky-700 hover:underline">{{ v.sku }}</a>
         </td>
-        <td class="px-4 py-3">{{ v.product.brand.name }} {{ v.product.name }}</td>
-        <td class="px-4 py-3">{% trans "Size" %} {{ v.size }} &middot; {{ v.color }}</td>
-        <td class="px-4 py-3 font-bold text-rose-600">{{ v.current_stock }}</td>
-        <td class="px-4 py-3">{{ v.reorder_level }}</td>
+        <td class="px-4 py-3 text-right font-bold {% if v.is_out_of_stock %}text-rose-600{% else %}text-amber-700{% endif %}">{{ v.current_stock }} Degen</td>
+        <td class="px-4 py-3 text-right text-slate-500">{{ v.current_pairs }}</td>
+        <td class="px-4 py-3 text-right">{{ v.reorder_level }} Degen</td>
+        <td class="px-4 py-3">
+          {% if v.is_out_of_stock %}
+          <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-800">{% trans "Out of Stock" %}</span>
+          {% else %}
+          <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">{% trans "Low Stock" %}</span>
+          {% endif %}
+        </td>
       </tr>
       {% empty %}
-      <tr><td colspan="5" class="px-4 py-8 text-center text-emerald-700 font-medium">{% trans "All variants are above reorder levels." %}</td></tr>
+      <tr><td colspan="7" class="px-4 py-8 text-center text-emerald-700 font-medium">{% trans "All products are above low-stock alert thresholds." %}</td></tr>
       {% endfor %}
     </tbody>
   </table>

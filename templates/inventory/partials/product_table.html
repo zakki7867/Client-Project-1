@@ -4,32 +4,59 @@
     <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
       <tr>
         <th class="px-4 py-3 font-semibold">{% trans "Product" %}</th>
-        <th class="px-4 py-3 font-semibold">{% trans "Brand / Category" %}</th>
-        <th class="px-4 py-3 font-semibold">{% trans "Item Code / Tax" %}</th>
-        <th class="px-4 py-3 font-semibold">{% trans "Variants" %}</th>
+        <th class="px-4 py-3 font-semibold">{% trans "Model No." %}</th>
+        <th class="px-4 py-3 font-semibold">{% trans "Category" %}</th>
+        <th class="px-4 py-3 font-semibold text-right">{% trans "Units/Degen" %}</th>
+        <th class="px-4 py-3 font-semibold text-right">{% trans "Stock (Degen)" %}</th>
+        {% if user.is_owner or user.is_manager or user.is_storekeeper %}
+        <th class="px-4 py-3 font-semibold text-right">{% trans "Cost Price" %}</th>
+        {% endif %}
+        <th class="px-4 py-3 font-semibold text-right">{% trans "Selling Price" %}</th>
+        <th class="px-4 py-3 font-semibold">{% trans "Status" %}</th>
         <th class="px-4 py-3 font-semibold text-right">{% trans "Actions" %}</th>
       </tr>
     </thead>
     <tbody class="divide-y divide-slate-100">
-      {% for p in products %}
+      {% for v in variants %}
       <tr class="hover:bg-slate-50">
         <td class="px-4 py-3">
-          <a href="{% url 'inventory:product_detail' p.pk %}" class="font-semibold text-sky-700 hover:underline">{{ p.name }}</a>
-          {% if p.style_code %}<div class="text-xs text-slate-400">{% trans "Style:" %} {{ p.style_code }}</div>{% endif %}
+          <a href="{% url 'inventory:product_detail' v.product_id %}" class="font-semibold text-sky-700 hover:underline">{{ v.product.name }}</a>
+          <div class="text-xs text-slate-400 font-mono">{{ v.sku }} &middot; {{ v.color }} / {{ v.size }}</div>
         </td>
-        <td class="px-4 py-3">{{ p.brand.name }} &middot; {{ p.category.name }}</td>
-        <td class="px-4 py-3">{{ p.hsn_code|default:"—" }} ({{ p.tax_rate }}%)</td>
-        <td class="px-4 py-3">{{ p.variant_count }}</td>
+        <td class="px-4 py-3 font-mono font-semibold text-slate-800">{{ v.product.style_code|default:v.sku }}</td>
+        <td class="px-4 py-3">{{ v.product.category.name }}</td>
+        <td class="px-4 py-3 text-right">{{ v.units_per_degen }} {% trans "pairs" %}</td>
+        <td class="px-4 py-3 text-right">
+          <span class="font-bold text-slate-900">{{ v.current_stock }}</span>
+          <div class="text-[11px] text-slate-500">{{ v.current_pairs }} {% trans "pairs" %}</div>
+        </td>
+        {% if user.is_owner or user.is_manager or user.is_storekeeper %}
+        <td class="px-4 py-3 text-right">{{ store_settings.currency_symbol|default:"KD" }} {{ v.cost_price }}</td>
+        {% endif %}
+        <td class="px-4 py-3 text-right font-semibold">{{ store_settings.currency_symbol|default:"KD" }} {{ v.wholesale_price }}</td>
+        <td class="px-4 py-3 whitespace-nowrap">
+          {% if v.is_out_of_stock %}
+          <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-800">{% trans "Out of Stock" %}</span>
+          {% elif v.is_low_stock %}
+          <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">{% trans "Low Stock" %} (≤{{ v.reorder_level }})</span>
+          {% elif v.product.status == 'INACTIVE' or not v.is_active %}
+          <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">{% trans "Inactive" %}</span>
+          {% else %}
+          <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">{% trans "In Stock" %}</span>
+          {% endif %}
+        </td>
         <td class="px-4 py-3 text-right space-x-2 whitespace-nowrap">
-          <a href="{% url 'inventory:product_detail' p.pk %}" class="text-sky-600 hover:underline font-medium">{% trans "View Variants" %}</a>
+          <a href="{% url 'inventory:product_detail' v.product_id %}" class="text-sky-600 hover:underline font-medium">{% trans "View" %}</a>
+          <a href="{% url 'inventory:variant_history' v.pk %}" class="text-slate-600 hover:underline">{% trans "History" %}</a>
           {% if user.is_owner or user.is_manager or user.is_storekeeper %}
-          <a href="{% url 'inventory:product_edit' p.pk %}" class="text-slate-600 hover:underline">{% trans "Edit" %}</a>
+          <a href="{% url 'inventory:stock_movement' %}?variant={{ v.pk }}" class="text-emerald-700 hover:underline">{% trans "Adjust" %}</a>
+          <a href="{% url 'inventory:product_edit' v.product_id %}" class="text-slate-600 hover:underline">{% trans "Edit" %}</a>
           {% endif %}
         </td>
       </tr>
       {% empty %}
       <tr>
-        <td colspan="5" class="px-4 py-8 text-center text-slate-500">{% trans "No products found." %}</td>
+        <td colspan="9" class="px-4 py-8 text-center text-slate-500">{% trans "No wholesale products found." %}</td>
       </tr>
       {% endfor %}
     </tbody>

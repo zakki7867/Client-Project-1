@@ -31,7 +31,7 @@ def stock_world(db, owner_user):
     loc_wh = StoreLocation.objects.create(code="WH-CONC", name="Shuwaikh Godown", state_code="KW")
     cat = Category.objects.create(name="Safety Shoes")
     brand = Brand.objects.create(name="Marina Pro")
-    prod = Product.objects.create(name="Marina Boot", category=cat, brand=brand, tax_rate=Decimal("0.00"))
+    prod = Product.objects.create(name="Marina Boot", category=cat, brand=brand)
     var = ProductVariant.objects.create(
         product=prod,
         size="42",
@@ -39,9 +39,8 @@ def stock_world(db, owner_user):
         sku="BOOT-42-BLK",
         cost_price=Decimal("10.000"),
         wholesale_price=Decimal("15.000"),
-        retail_price=Decimal("20.000"),
     )
-    cust = Customer.objects.create(name="Integrity Buyer", phone="+96591112222", customer_type=Customer.CustomerType.WHOLESALE)
+    cust = Customer.objects.create(name="Integrity Buyer", phone="+96591112222")
     sup = Supplier.objects.create(name="Integrity Supplier", phone="+96522223333")
     record_stock_movement(
         variant=var,

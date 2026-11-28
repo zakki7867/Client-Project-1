@@ -40,8 +40,6 @@ def qa_catalog(db):
         style_code="QAR-01",
         category=cat,
         brand=brand,
-        hsn_code="6404",
-        tax_rate=Decimal("12.00"),
     )
     v7 = ProductVariant.objects.create(
         product=prod,
@@ -49,9 +47,8 @@ def qa_catalog(db):
         color="Black",
         sku="QA-RUN-7-BLK",
         barcode="8901111000011",
-        cost_price=Decimal("400.00"),
-        wholesale_price=Decimal("600.00"),
-        retail_price=Decimal("900.00"),
+        cost_price=Decimal("400.000"),
+        wholesale_price=Decimal("600.000"),
         reorder_level=5,
     )
     v8 = ProductVariant.objects.create(
@@ -60,9 +57,8 @@ def qa_catalog(db):
         color="White",
         sku="QA-RUN-8-WHT",
         barcode="8901111000028",
-        cost_price=Decimal("450.00"),
-        wholesale_price=Decimal("650.00"),
-        retail_price=Decimal("950.00"),
+        cost_price=Decimal("450.000"),
+        wholesale_price=Decimal("650.000"),
         reorder_level=3,
     )
     main = StoreLocation.get_default()
@@ -94,9 +90,8 @@ def test_phase2_model_constraints_validation_soft_delete_and_decimals(db, owner_
                 size="9",
                 color="Blue",
                 sku="QA-RUN-7-BLK",
-                cost_price=Decimal("100.00"),
-                wholesale_price=Decimal("200.00"),
-                retail_price=Decimal("300.00"),
+                cost_price=Decimal("100.000"),
+                wholesale_price=Decimal("200.000"),
             )
     with pytest.raises(IntegrityError):
         with transaction.atomic():
@@ -106,9 +101,8 @@ def test_phase2_model_constraints_validation_soft_delete_and_decimals(db, owner_
                 color="Blue",
                 sku="QA-RUN-9-BLU",
                 barcode="8901111000011",
-                cost_price=Decimal("100.00"),
-                wholesale_price=Decimal("200.00"),
-                retail_price=Decimal("300.00"),
+                cost_price=Decimal("100.000"),
+                wholesale_price=Decimal("200.000"),
             )
 
     # Unique size+color per product
@@ -119,9 +113,8 @@ def test_phase2_model_constraints_validation_soft_delete_and_decimals(db, owner_
                 size="7",
                 color="Black",
                 sku="QA-RUN-7-BLK-DUP",
-                cost_price=Decimal("100.00"),
-                wholesale_price=Decimal("200.00"),
-                retail_price=Decimal("300.00"),
+                cost_price=Decimal("100.000"),
+                wholesale_price=Decimal("200.000"),
             )
 
     # Validation: negative prices rejected via full_clean()
@@ -130,9 +123,8 @@ def test_phase2_model_constraints_validation_soft_delete_and_decimals(db, owner_
         size="10",
         color="Red",
         sku="QA-RUN-10-RED",
-        cost_price=Decimal("-10.00"),
-        wholesale_price=Decimal("200.00"),
-        retail_price=Decimal("300.00"),
+        cost_price=Decimal("-10.000"),
+        wholesale_price=Decimal("200.000"),
     )
     with pytest.raises(ValidationError):
         bad_var.full_clean()
@@ -147,7 +139,7 @@ def test_phase2_model_constraints_validation_soft_delete_and_decimals(db, owner_
         )
 
     # Soft deletion retains FK integrity and separates objects vs all_objects
-    prod2 = Product.objects.create(name="QA Temp Sandal", category=cat, brand=brand, hsn_code="6402")
+    prod2 = Product.objects.create(name="QA Temp Sandal", category=cat, brand=brand)
     prod2.soft_delete()
     assert not Product.objects.filter(pk=prod2.pk).exists()
     assert Product.all_objects.filter(pk=prod2.pk).exists()
@@ -162,7 +154,7 @@ def test_phase2_model_constraints_validation_soft_delete_and_decimals(db, owner_
 
     # Decimal precision preserved (never float)
     assert isinstance(v7.cost_price, Decimal)
-    assert str(v7.cost_price) == "400.00"
+    assert str(v7.cost_price) == "400.000"
 
 
 # ---------------------------------------------------------------------------
@@ -175,7 +167,6 @@ def test_phase3_inventory_full_ledger_manual_math_locations_transfers_counts(db,
     godown = qa_catalog["godown"]
     cust = Customer.objects.create(
         name="QA Stock Cust",
-        customer_type=Customer.CustomerType.WHOLESALE,
         phone="9000001001",
         state_code="KW",
     )
@@ -276,8 +267,8 @@ def test_phase3_concurrent_stock_and_invoice_sequence(owner_user, store_settings
     v8 = qa_catalog["v8"]
     main = qa_catalog["main"]
     record_stock_movement(variant=v8, location=main, movement_type=StockMovement.MovementType.OPENING_STOCK, quantity=5, user=owner_user)
-    c1 = Customer.objects.create(name="Conc A", customer_type=Customer.CustomerType.RETAIL, phone="9000001011", state_code="MH")
-    c2 = Customer.objects.create(name="Conc B", customer_type=Customer.CustomerType.RETAIL, phone="9000001012", state_code="MH")
+    c1 = Customer.objects.create(name="Conc A", phone="9000001011", state_code="KW")
+    c2 = Customer.objects.create(name="Conc B", phone="9000001012", state_code="KW")
 
     def attempt_sale(cust):
         connection.close()
@@ -304,17 +295,17 @@ def test_phase4_purchase_lifecycle_partial_damage_missing_returns_and_payments(d
     main = qa_catalog["main"]
     sup = Supplier.objects.create(name="QA Footwear Factory", phone="9811112222", opening_balance=Decimal("500.00"), payment_terms_days=30)
 
-    # 1. PO Create + modify draft/ordered before receipt
+    # 1. PO Create + modify draft/ordered before receipt (zero tax wholesale)
     po = create_purchase_order(
         supplier=sup,
         order_date=timezone.localdate(),
         expected_date=timezone.localdate() + timedelta(days=7),
         location=main,
-        items_data=[{"variant": v7, "quantity_ordered": 20, "unit_cost": Decimal("400.00"), "discount_amount": Decimal("200.00"), "tax_rate": Decimal("12.00")}],
+        items_data=[{"variant": v7, "quantity_ordered": 20, "unit_cost": Decimal("400.000"), "discount_amount": Decimal("200.000")}],
         user=owner_user,
     )
-    # Manual PO math: gross = 20*400 = 8000; disc = 200; taxable = 7800; tax 12% = 936; total = 8736
-    assert po.total_amount == Decimal("8736.00")
+    # Manual PO math: gross = 20*400 = 8000; disc = 200; total = 7800.000
+    assert po.total_amount == Decimal("7800.000")
     assert po.status == PurchaseOrder.Status.ORDERED
 
     # Cancelled PO cannot receive goods
@@ -323,13 +314,13 @@ def test_phase4_purchase_lifecycle_partial_damage_missing_returns_and_payments(d
         order_date=timezone.localdate(),
         expected_date=None,
         location=main,
-        items_data=[{"variant": v7, "quantity_ordered": 5, "unit_cost": Decimal("400.00")}],
+        items_data=[{"variant": v7, "quantity_ordered": 5, "unit_cost": Decimal("400.000")}],
         user=owner_user,
     )
     po_cancel.status = PurchaseOrder.Status.CANCELLED
     po_cancel.save(update_fields=["status"])
     with pytest.raises(ValidationError):
-        receive_goods(supplier=sup, purchase_order=po_cancel, items_data=[{"variant": v7, "quantity_received": 5, "unit_cost": Decimal("400.00")}], user=owner_user)
+        receive_goods(supplier=sup, purchase_order=po_cancel, items_data=[{"variant": v7, "quantity_received": 5, "unit_cost": Decimal("400.000")}], user=owner_user)
 
     # 2. Partial Receipt 1: accepted=12, damaged=1, missing=1 -> stock += 12 ONLY (not damaged/missing!)
     grn1 = receive_goods(
@@ -343,17 +334,16 @@ def test_phase4_purchase_lifecycle_partial_damage_missing_returns_and_payments(d
                 "quantity_received": 12,
                 "damaged_quantity": 1,
                 "missing_quantity": 1,
-                "unit_cost": Decimal("400.00"),
-                "discount_amount": Decimal("100.00"),
-                "tax_rate": Decimal("12.00"),
+                "unit_cost": Decimal("400.000"),
+                "discount_amount": Decimal("100.000"),
             }
         ],
         user=owner_user,
     )
     po.refresh_from_db()
     assert po.status == PurchaseOrder.Status.PARTIAL
-    # GRN1 manual math: gross=12*400=4800 - 100 = 4700; 12% tax=564; total=5264.00
-    assert grn1.total_amount == Decimal("5264.00")
+    # GRN1 manual math: gross=12*400=4800 - 100 = 4700.000
+    assert grn1.total_amount == Decimal("4700.000")
     assert v7.current_stock_at(main) == 12
     assert StockMovement.objects.filter(reference=f"GRN:{grn1.grn_number}").count() == 1
 
@@ -366,52 +356,51 @@ def test_phase4_purchase_lifecycle_partial_damage_missing_returns_and_payments(d
             {
                 "variant": v7,
                 "quantity_received": 8,
-                "unit_cost": Decimal("400.00"),
-                "discount_amount": Decimal("0.00"),
-                "tax_rate": Decimal("12.00"),
+                "unit_cost": Decimal("400.000"),
+                "discount_amount": Decimal("0.000"),
             }
         ],
         user=owner_user,
     )
     po.refresh_from_db()
     assert po.status == PurchaseOrder.Status.RECEIVED
-    # GRN2: 8*400=3200 + 12% (384) = 3584.00; total stock = 12+8 = 20 (no double counting!)
-    assert grn2.total_amount == Decimal("3584.00")
+    # GRN2: 8*400=3200.000; total stock = 12+8 = 20 (no double counting!)
+    assert grn2.total_amount == Decimal("3200.000")
     assert v7.current_stock_at(main) == 20
 
     # Received PO blocks extra receipts
     with pytest.raises(ValidationError):
-        receive_goods(supplier=sup, purchase_order=po, items_data=[{"variant": v7, "quantity_received": 1, "unit_cost": Decimal("400.00")}], user=owner_user)
+        receive_goods(supplier=sup, purchase_order=po, items_data=[{"variant": v7, "quantity_received": 1, "unit_cost": Decimal("400.000")}], user=owner_user)
 
-    # 4. Purchase Return 2 pairs @ 400 = 800 -> stock=18
+    # 4. Purchase Return 2 degen @ 400 = 800 -> stock=18
     pret = create_purchase_return(
         supplier=sup,
         goods_receipt=grn2,
-        items_data=[{"variant": v7, "quantity": 2, "unit_cost": Decimal("400.00")}],
+        items_data=[{"variant": v7, "quantity": 2, "unit_cost": Decimal("400.000")}],
         reason="Sole defect",
         user=owner_user,
     )
-    assert pret.total_amount == Decimal("800.00")
+    assert pret.total_amount == Decimal("800.000")
     assert v7.current_stock_at(main) == 18
 
     # 5. Multiple Supplier Payments (partial + auto-allocate + aging)
-    sp1 = record_supplier_payment(supplier=sup, goods_receipt=grn1, amount=Decimal("2000.00"), payment_mode="BANK", user=owner_user)
-    record_supplier_payment(supplier=sup, amount=Decimal("4000.00"), payment_mode="KNET", auto_allocate=True, user=owner_user)
+    sp1 = record_supplier_payment(supplier=sup, goods_receipt=grn1, amount=Decimal("2000.000"), payment_mode="BANK", user=owner_user)
+    record_supplier_payment(supplier=sup, amount=Decimal("4000.000"), payment_mode="KNET", auto_allocate=True, user=owner_user)
     grn1.refresh_from_db()
     grn2.refresh_from_db()
-    # sp1 paid 2000 on grn1 (leaving 3264); sp2 auto-allocated 3264 to finish grn1 and 736 onto grn2
-    assert sp1.amount == Decimal("2000.00")
-    assert grn1.balance_due == Decimal("0.00")
-    assert grn2.amount_paid == Decimal("736.00")
-    assert grn2.balance_due == Decimal("2848.00")
+    # sp1 paid 2000 on grn1 (leaving 2700); sp2 auto-allocated 2700 to finish grn1 and 1300 onto grn2 (leaving 1900)
+    assert sp1.amount == Decimal("2000.000")
+    assert grn1.balance_due == Decimal("0.000")
+    assert grn2.amount_paid == Decimal("1300.000")
+    assert grn2.balance_due == Decimal("1900.000")
 
     # Manual supplier outstanding balance:
-    # Opening (500) + GRN1 (5264) + GRN2 (3584) - PRET (800) - SP1 (2000) - SP2 (4000) = 2548.00
-    assert sup.outstanding_balance == Decimal("2548.00")
+    # Opening (500) + GRN1 (4700) + GRN2 (3200) - PRET (800) - SP1 (2000) - SP2 (4000) = 1600.000
+    assert sup.outstanding_balance == Decimal("1600.000")
 
     aging = [r for r in get_supplier_aging() if r["supplier"].pk == sup.pk]
     assert len(aging) == 1
-    assert aging[0]["b_0_30"] == Decimal("2848.00")  # grn2 was received today; grn1 is paid off
+    assert aging[0]["b_0_30"] == Decimal("1900.000")  # grn2 was received today; grn1 is paid off
 
 
 def test_phase4_grn_single_row_formset_post_with_untouched_extra_row(db, client, storekeeper_user, qa_catalog):
@@ -456,32 +445,30 @@ def test_phase5_customer_lifecycle_opening_credit_limit_soft_delete_and_aging(db
 
     c_ws = Customer.objects.create(
         name="QA Wholesale Buyer",
-        customer_type=Customer.CustomerType.WHOLESALE,
         phone="9820012345",
-        gstin="27AAACA1234A1Z5",
         address="Block 4 Salmiya",
         state_code="KW",
-        credit_limit=Decimal("5000.00"),
+        credit_limit=Decimal("5000.000"),
         payment_terms_days=15,
-        opening_balance=Decimal("1000.00"),
+        opening_balance=Decimal("1000.000"),
     )
-    assert c_ws.outstanding_balance == Decimal("1000.00")
+    assert c_ws.outstanding_balance == Decimal("1000.000")
 
-    # Invoice aged 45 days back (672.00) -> 31-60 bucket
+    # Invoice aged 45 days back (600.000) -> 31-60 bucket
     old_date = timezone.localdate() - timedelta(days=45)
     inv_old = create_invoice(
         customer=c_ws,
-        items_data=[{"variant": v7, "quantity": 1, "unit_price": Decimal("600.00")}],
+        items_data=[{"variant": v7, "quantity": 1, "unit_price": Decimal("600.000")}],
         invoice_date=old_date,
         user=owner_user,
         issue_now=True,
     )
-    assert inv_old.grand_total == Decimal("672.00")
-    assert c_ws.outstanding_balance == Decimal("1672.00")
+    assert inv_old.grand_total == Decimal("600.000")
+    assert c_ws.outstanding_balance == Decimal("1600.000")
 
     # Aging verifies 31-60 days bucket
     aging = [a for a in get_customer_aging() if a["customer"].pk == c_ws.pk]
-    assert aging and aging[0]["b_31_60"] == Decimal("672.00")
+    assert aging and aging[0]["b_31_60"] == Decimal("600.000")
 
     # Credit limit check: 1672 + 4000 > 5000 -> CreditLimitExceededError unless overridden
     from apps.invoicing.services import CreditLimitExceededError

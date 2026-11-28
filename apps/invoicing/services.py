@@ -13,79 +13,12 @@ from apps.core.utils import get_financial_year, money_round, next_sequence_numbe
 from apps.customers.models import Customer
 from apps.inventory.models import StockMovement
 from apps.inventory.services import record_stock_movement
-from apps.sales.models import PriceList, SalesOrder
+from apps.sales.models import SalesOrder
 from .models import CreditNote, CreditNoteItem, FinancialYearSequence, Invoice, InvoiceItem, Refund
 
 
 class CreditLimitExceededError(ValidationError):
     """Raised when issuing a credit invoice exceeds a wholesale customer's credit limit."""
-
-
-def calculate_gst_line(
-    *,
-    gross_after_discount: Decimal,
-    tax_rate: Decimal,
-    place_of_supply_state: str,
-    store_state: str,
-    tax_mode: str = StoreSettings.TaxMode.EXCLUSIVE,
-) -> tuple[Decimal, Decimal, Decimal, Decimal, Decimal]:
-    """
-    Calculate (taxable_value, cgst, sgst, igst, line_total) for GST Exclusive or Inclusive pricing.
-    """
-    amount = money_round(gross_after_discount)
-    if amount <= Decimal("0.00"):
-        return Decimal("0.00"), Decimal("0.00"), Decimal("0.00"), Decimal("0.00"), Decimal("0.00")
-
-    same_state = place_of_supply_state.strip().upper() == store_state.strip().upper()
-
-    if tax_rate <= Decimal("0.00"):
-        return amount, Decimal("0.00"), Decimal("0.00"), Decimal("0.00"), amount
-
-    if tax_mode == StoreSettings.TaxMode.INCLUSIVE:
-        divisor = Decimal("1.00") + (tax_rate / Decimal("100.00"))
-        taxable = money_round(amount / divisor)
-        total_tax = money_round(amount - taxable)
-        if same_state:
-            cgst = money_round(total_tax / Decimal("2"))
-            sgst = money_round(total_tax - cgst)
-            igst = Decimal("0.00")
-        else:
-            cgst = Decimal("0.00")
-            sgst = Decimal("0.00")
-            igst = total_tax
-        return taxable, cgst, sgst, igst, amount
-
-    # EXCLUSIVE
-    taxable = amount
-    if same_state:
-        half_rate = tax_rate / Decimal("2")
-        cgst = money_round(taxable * half_rate / Decimal("100.00"))
-        sgst = money_round(taxable * half_rate / Decimal("100.00"))
-        igst = Decimal("0.00")
-    else:
-        cgst = Decimal("0.00")
-        sgst = Decimal("0.00")
-        igst = money_round(taxable * tax_rate / Decimal("100.00"))
-    line_total = money_round(taxable + cgst + sgst + igst)
-    return taxable, cgst, sgst, igst, line_total
-
-
-def calculate_gst_components(
-    *,
-    taxable_value: Decimal,
-    tax_rate: Decimal,
-    place_of_supply_state: str,
-    store_state: str,
-) -> tuple[Decimal, Decimal, Decimal]:
-    """Backward-compatible exclusive GST split helper."""
-    _, cgst, sgst, igst, _ = calculate_gst_line(
-        gross_after_discount=taxable_value,
-        tax_rate=tax_rate,
-        place_of_supply_state=place_of_supply_state,
-        store_state=store_state,
-        tax_mode=StoreSettings.TaxMode.EXCLUSIVE,
-    )
-    return cgst, sgst, igst
 
 
 def generate_next_invoice_number(invoice_date, store_settings: StoreSettings) -> tuple[str, str]:
@@ -103,86 +36,39 @@ def generate_next_invoice_number(invoice_date, store_settings: StoreSettings) ->
     return number, fy
 
 
-@transaction.atomic
-def create_invoice(
+def _build_invoice_lines(
     *,
-    customer: Customer,
+    invoice: Invoice,
     items_data: list[dict],
+    invoice_discount: Decimal,
     user,
-    location: StoreLocation | None = None,
-    price_list: str | None = None,
-    tax_mode: str | None = None,
-    invoice_discount: Decimal = Decimal("0.00"),
-    invoice_date=None,
-    due_date=None,
-    place_of_supply_state: str | None = None,
-    billing_address: str | None = None,
-    shipping_address: str | None = None,
-    sales_order: SalesOrder | None = None,
-    notes: str = "",
-    issue_now: bool = True,
-    override_credit_limit: bool = False,
     enforce_price_permission: bool = False,
-    request=None,
-) -> Invoice:
-    if not items_data:
-        raise ValidationError("Invoice must contain at least one item.")
-    if not customer.is_active or customer.is_deleted:
-        raise ValidationError("Cannot issue an invoice for an inactive or archived customer.")
-
-    store_settings = StoreSettings.get_settings()
-    resolved_loc = location or StoreLocation.get_default()
-    inv_date = invoice_date or timezone.localdate()
-    resolved_price_list = price_list or (
-        PriceList.WHOLESALE if customer.customer_type == Customer.CustomerType.WHOLESALE else PriceList.RETAIL
-    )
-    resolved_tax_mode = tax_mode or store_settings.default_tax_mode
-    resolved_due_date = due_date or (
-        inv_date + timedelta(days=customer.payment_terms_days if customer.customer_type == Customer.CustomerType.WHOLESALE else 0)
-    )
-    pos_state = (place_of_supply_state or customer.state_code or resolved_loc.state_code or store_settings.state_code).strip().upper()
-
-    invoice = Invoice.objects.create(
-        customer=customer,
-        location=resolved_loc,
-        sales_order=sales_order,
-        price_list=resolved_price_list,
-        tax_mode=resolved_tax_mode,
-        invoice_date=inv_date,
-        due_date=resolved_due_date,
-        place_of_supply_state=pos_state,
-        billing_address=billing_address if billing_address is not None else customer.address,
-        shipping_address=shipping_address if shipping_address is not None else (customer.shipping_address or customer.address),
-        status=Invoice.Status.DRAFT,
-        notes=notes,
-        terms_and_conditions=store_settings.invoice_terms,
-        created_by=user,
-    )
-
+) -> tuple[Decimal, Decimal, Decimal]:
+    """Compute tax-free Degen wholesale line totals and create InvoiceItem rows on a draft invoice."""
     prepared_lines = []
-    subtotal = Decimal("0.00")
-    line_discount_total = Decimal("0.00")
-    total_net_after_line_disc = Decimal("0.00")
+    subtotal = Decimal("0.000")
+    line_discount_total = Decimal("0.000")
+    total_net_after_line_disc = Decimal("0.000")
 
     for row in items_data:
         variant = row["variant"]
         if not variant.is_active or variant.is_deleted or variant.product.is_deleted or variant.product.status != "ACTIVE":
             raise ValidationError(f"Variant {variant.sku} is inactive or archived and cannot be billed.")
-        qty = int(row["quantity"])
-        if qty <= 0:
-            raise ValidationError("Item quantity must be at least 1.")
+        degen_qty = int(row["quantity"])
+        if degen_qty <= 0:
+            raise ValidationError("Degen quantity must be at least 1.")
 
-        default_price = variant.wholesale_price if resolved_price_list == PriceList.WHOLESALE else variant.retail_price
+        default_price = variant.wholesale_price
         raw_unit_price = row.get("unit_price")
         unit_price = money_round(raw_unit_price if raw_unit_price not in (None, "") else default_price)
-        if unit_price < Decimal("0.00"):
-            raise ValidationError(f"Unit price for {variant.sku} cannot be negative.")
+        if unit_price < Decimal("0.000"):
+            raise ValidationError(f"Price per Degen for {variant.sku} cannot be negative.")
 
         if enforce_price_permission and unit_price != money_round(default_price):
             if not user.has_any_role(User.Role.OWNER, User.Role.MANAGER):
                 raise PermissionDenied("Custom price override requires Owner or Manager permission.")
 
-        line_gross = money_round(Decimal(qty) * unit_price)
+        line_gross = money_round(Decimal(degen_qty) * unit_price)
 
         if row.get("discount_amount") is not None:
             line_discount = money_round(row["discount_amount"])
@@ -190,15 +76,15 @@ def create_invoice(
             pct = Decimal(str(row["discount_percent"]))
             line_discount = money_round(line_gross * pct / Decimal("100.00"))
         else:
-            line_discount = Decimal("0.00")
+            line_discount = Decimal("0.000")
 
-        if line_discount < Decimal("0.00") or line_discount > line_gross:
+        if line_discount < Decimal("0.000") or line_discount > line_gross:
             raise ValidationError(f"Invalid discount for {variant.sku}.")
 
         net_after_disc = money_round(line_gross - line_discount)
         prepared_lines.append({
             "variant": variant,
-            "qty": qty,
+            "qty": degen_qty,
             "unit_price": unit_price,
             "line_gross": line_gross,
             "line_discount": line_discount,
@@ -209,19 +95,14 @@ def create_invoice(
         total_net_after_line_disc += net_after_disc
 
     inv_disc = money_round(invoice_discount)
-    if inv_disc < Decimal("0.00") or inv_disc > total_net_after_line_disc:
+    if inv_disc < Decimal("0.000") or inv_disc > total_net_after_line_disc:
         raise ValidationError("Invalid invoice-level discount.")
 
-    # Allocate invoice-level trade discount proportionally before GST so taxable & tax totals reconcile
     remaining_inv_disc = inv_disc
-    taxable_total = Decimal("0.00")
-    cgst_total = Decimal("0.00")
-    sgst_total = Decimal("0.00")
-    igst_total = Decimal("0.00")
-    grand_total = Decimal("0.00")
+    grand_total = Decimal("0.000")
 
     for idx, line in enumerate(prepared_lines):
-        if inv_disc > Decimal("0.00") and total_net_after_line_disc > Decimal("0.00"):
+        if inv_disc > Decimal("0.000") and total_net_after_line_disc > Decimal("0.000"):
             if idx == len(prepared_lines) - 1:
                 alloc_disc = remaining_inv_disc
             else:
@@ -229,60 +110,177 @@ def create_invoice(
                 alloc_disc = min(alloc_disc, remaining_inv_disc, line["net_after_disc"])
                 remaining_inv_disc = money_round(remaining_inv_disc - alloc_disc)
         else:
-            alloc_disc = Decimal("0.00")
+            alloc_disc = Decimal("0.000")
 
         variant = line["variant"]
         effective_disc = money_round(line["line_discount"] + alloc_disc)
-        effective_net = money_round(line["net_after_disc"] - alloc_disc)
-        tax_rate = variant.effective_gst_rate
-        taxable_val, cgst, sgst, igst, line_total = calculate_gst_line(
-            gross_after_discount=effective_net,
-            tax_rate=tax_rate,
-            place_of_supply_state=pos_state,
-            store_state=resolved_loc.state_code or store_settings.state_code,
-            tax_mode=resolved_tax_mode,
-        )
+        line_total = money_round(line["net_after_disc"] - alloc_disc)
+        units_per_degen = int(variant.product.units_per_degen or 1)
+        pair_qty = line["qty"] * units_per_degen
+        model_no = variant.product.style_code or variant.sku
 
         InvoiceItem.objects.create(
             invoice=invoice,
             variant=variant,
-            description=f"{variant.product.brand.name} {variant.product.name} ({variant.color} / {variant.size})",
-            hsn_code=variant.product.hsn_code,
+            description=f"{variant.product.name} ({variant.color} / {variant.size})",
+            model_no=model_no,
+            units_per_degen=units_per_degen,
             quantity=line["qty"],
+            pair_quantity=pair_qty,
             unit_price=line["unit_price"],
             discount_amount=effective_disc,
-            taxable_value=taxable_val,
-            tax_rate=tax_rate,
-            cgst_amount=cgst,
-            sgst_amount=sgst,
-            igst_amount=igst,
             line_total=line_total,
         )
-
-        taxable_total += taxable_val
-        cgst_total += cgst
-        sgst_total += sgst
-        igst_total += igst
         grand_total += line_total
 
-    invoice.subtotal = money_round(subtotal)
-    invoice.discount_total = money_round(line_discount_total + inv_disc)
+    return money_round(subtotal), money_round(line_discount_total + inv_disc), money_round(grand_total)
+
+
+@transaction.atomic
+def create_invoice(
+    *,
+    customer: Customer,
+    items_data: list[dict],
+    user,
+    location: StoreLocation | None = None,
+    invoice_type: str = Invoice.InvoiceType.CREDIT,
+    invoice_discount: Decimal = Decimal("0.000"),
+    invoice_date=None,
+    due_date=None,
+    place_of_supply_state: str | None = None,
+    billing_address: str | None = None,
+    shipping_address: str | None = None,
+    sales_order: SalesOrder | None = None,
+    received_by: str = "",
+    salesman_name: str = "",
+    customer_signature: str = "",
+    amount_paid: Decimal | None = None,
+    payment_mode: str = "CASH",
+    payment_reference: str = "",
+    notes: str = "",
+    issue_now: bool = True,
+    override_credit_limit: bool = False,
+    enforce_price_permission: bool = False,
+    request=None,
+) -> Invoice:
+    if not items_data:
+        raise ValidationError("Invoice must contain at least one item.")
+    if not customer.is_active or customer.is_deleted:
+        raise ValidationError("Cannot issue an invoice for an inactive or archived customer.")
+    if invoice_type not in (Invoice.InvoiceType.CASH, Invoice.InvoiceType.CREDIT):
+        raise ValidationError("Invoice type must be CASH or CREDIT.")
+
+    store_settings = StoreSettings.get_settings()
+    resolved_loc = location or StoreLocation.get_default()
+    inv_date = invoice_date or timezone.localdate()
+    resolved_due_date = due_date or (
+        inv_date if invoice_type == Invoice.InvoiceType.CASH else inv_date + timedelta(days=customer.payment_terms_days)
+    )
+    pos_state = (place_of_supply_state or customer.state_code or resolved_loc.state_code or store_settings.state_code).strip().upper()
+
+    invoice = Invoice.objects.create(
+        customer=customer,
+        location=resolved_loc,
+        sales_order=sales_order,
+        invoice_type=invoice_type,
+        invoice_date=inv_date,
+        due_date=resolved_due_date,
+        place_of_supply_state=pos_state,
+        billing_address=billing_address if billing_address is not None else customer.address,
+        shipping_address=shipping_address if shipping_address is not None else (customer.shipping_address or customer.address),
+        status=Invoice.Status.DRAFT,
+        received_by=received_by,
+        salesman_name=salesman_name or user.get_full_name() or user.username,
+        customer_signature=customer_signature,
+        notes=notes,
+        terms_and_conditions=store_settings.invoice_terms,
+        created_by=user,
+    )
+
+    inv_disc = money_round(invoice_discount)
+    subtotal, discount_total, grand_total = _build_invoice_lines(
+        invoice=invoice,
+        items_data=items_data,
+        invoice_discount=inv_disc,
+        user=user,
+        enforce_price_permission=enforce_price_permission,
+    )
+    invoice.subtotal = subtotal
+    invoice.discount_total = discount_total
     invoice.invoice_discount = inv_disc
-    invoice.taxable_amount = money_round(taxable_total)
-    invoice.cgst_total = money_round(cgst_total)
-    invoice.sgst_total = money_round(sgst_total)
-    invoice.igst_total = money_round(igst_total)
-    invoice.grand_total = money_round(grand_total)
+    invoice.grand_total = grand_total
     invoice.save()
 
     if issue_now:
-        return issue_invoice(invoice=invoice, user=user, override_credit_limit=override_credit_limit, request=request)
+        return issue_invoice(
+            invoice=invoice,
+            user=user,
+            override_credit_limit=override_credit_limit,
+            amount_paid=amount_paid,
+            payment_mode=payment_mode,
+            payment_reference=payment_reference,
+            request=request,
+        )
 
     return invoice
 
 
 @transaction.atomic
-def issue_invoice(*, invoice: Invoice, user, override_credit_limit: bool = False, request=None) -> Invoice:
+def update_draft_invoice(
+    *,
+    invoice: Invoice,
+    items_data: list[dict],
+    user,
+    invoice_discount: Decimal | None = None,
+    invoice_type: str | None = None,
+    due_date=None,
+    notes: str | None = None,
+    enforce_price_permission: bool = False,
+) -> Invoice:
+    """Edit and recalculate a DRAFT invoice safely before it is issued."""
+    locked = Invoice.objects.select_for_update().get(pk=invoice.pk)
+    if locked.status != Invoice.Status.DRAFT:
+        raise ValidationError("Only draft invoices can be edited directly.")
+    if not items_data:
+        raise ValidationError("Invoice must contain at least one item.")
+
+    if invoice_type in (Invoice.InvoiceType.CASH, Invoice.InvoiceType.CREDIT):
+        locked.invoice_type = invoice_type
+    if due_date is not None:
+        locked.due_date = due_date
+    if notes is not None:
+        locked.notes = notes
+
+    inv_disc = money_round(invoice_discount if invoice_discount is not None else locked.invoice_discount)
+    locked.items.all().delete()
+    subtotal, discount_total, grand_total = _build_invoice_lines(
+        invoice=locked,
+        items_data=items_data,
+        invoice_discount=inv_disc,
+        user=user,
+        enforce_price_permission=enforce_price_permission,
+    )
+    locked.subtotal = subtotal
+    locked.discount_total = discount_total
+    locked.invoice_discount = inv_disc
+    locked.grand_total = grand_total
+    locked.save()
+    return locked
+
+
+@transaction.atomic
+def issue_invoice(
+    *,
+    invoice: Invoice,
+    user,
+    override_credit_limit: bool = False,
+    amount_paid: Decimal | None = None,
+    payment_mode: str = "CASH",
+    payment_reference: str = "",
+    request=None,
+) -> Invoice:
+    from apps.payments.services import record_customer_payment
+
     # Lock Invoice row directly without nullable outer joins so PostgreSQL FOR UPDATE never raises NotSupportedError
     locked = Invoice.objects.select_for_update().get(pk=invoice.pk)
     if locked.status != Invoice.Status.DRAFT:
@@ -292,12 +290,23 @@ def issue_invoice(*, invoice: Invoice, user, override_credit_limit: bool = False
     customer = locked.customer
     resolved_loc = locked.location or StoreLocation.get_default()
 
+    if locked.invoice_type == Invoice.InvoiceType.CASH and amount_paid is None:
+        paid_now = locked.grand_total
+    elif amount_paid is not None:
+        paid_now = money_round(amount_paid)
+    else:
+        paid_now = Decimal("0.000")
+
+    if paid_now < Decimal("0.000") or paid_now > locked.grand_total:
+        raise ValidationError("Amount paid cannot be negative or exceed invoice grand total.")
+
+    unpaid_portion = max(money_round(locked.grand_total - paid_now), Decimal("0.000"))
     if (
-        customer.customer_type == Customer.CustomerType.WHOLESALE
-        and customer.credit_limit > Decimal("0.00")
+        customer.credit_limit > Decimal("0.000")
+        and unpaid_portion > Decimal("0.000")
         and not override_credit_limit
     ):
-        projected = customer.outstanding_balance + locked.grand_total
+        projected = customer.outstanding_balance + unpaid_portion
         if projected > customer.credit_limit:
             raise CreditLimitExceededError(
                 f"Credit limit exceeded for {customer.name}: limit {customer.credit_limit}, projected balance {projected}."
@@ -317,11 +326,24 @@ def issue_invoice(*, invoice: Invoice, user, override_credit_limit: bool = False
             movement_type=StockMovement.MovementType.SALE,
             quantity=item.quantity,
             reference=f"INV:{locked.invoice_number}",
-            reason="Invoice Issued",
-            notes=f"Invoiced to {customer.name}",
+            reason="Wholesale Sale",
+            notes=f"Invoiced {item.quantity} Degen to {customer.name}",
             user=user,
             request=request,
         )
+
+    if paid_now > Decimal("0.000"):
+        record_customer_payment(
+            customer=customer,
+            invoice=locked,
+            amount=paid_now,
+            payment_mode=payment_mode,
+            payment_date=locked.invoice_date,
+            reference_no=payment_reference,
+            user=user,
+            request=request,
+        )
+        locked.refresh_from_db()
 
     if locked.sales_order and locked.sales_order.status != SalesOrder.Status.INVOICED:
         locked.sales_order.status = SalesOrder.Status.INVOICED
@@ -331,9 +353,14 @@ def issue_invoice(*, invoice: Invoice, user, override_credit_limit: bool = False
         user=user,
         action=AuditLog.Action.ISSUE,
         instance=locked,
-        changes={"invoice_number": locked.invoice_number, "grand_total": locked.grand_total, "customer": customer.name},
+        changes={
+            "invoice_number": locked.invoice_number,
+            "invoice_type": locked.invoice_type,
+            "grand_total": locked.grand_total,
+            "customer": customer.name,
+        },
         request=request,
-        notes="Issued tax invoice",
+        notes="Issued wholesale invoice",
     )
     return locked
 
@@ -361,11 +388,11 @@ def cancel_invoice(*, invoice: Invoice, user, reason: str = "", request=None) ->
             record_stock_movement(
                 variant=item.variant,
                 location=loc,
-                movement_type=StockMovement.MovementType.SALE_RETURN,
+                movement_type=StockMovement.MovementType.CANCELLED_INVOICE,
                 quantity=item.quantity,
                 reference=f"CANCEL:{locked.invoice_number}",
-                reason=reason or "Invoice Cancelled",
-                notes=reason or "Invoice cancelled",
+                reason=reason or "Cancelled Invoice Stock Restoration",
+                notes=reason or "Cancelled invoice stock restored",
                 user=user,
                 request=request,
             )
@@ -398,8 +425,6 @@ def create_credit_note(
     if not items_data:
         raise ValidationError("Credit note must contain at least one item.")
 
-    store_settings = StoreSettings.get_settings()
-    store_state = (invoice.location.state_code if invoice.location else store_settings.state_code)
     cn_num = next_sequence_number("CN", CreditNote)
 
     cn = CreditNote.objects.create(
@@ -412,55 +437,29 @@ def create_credit_note(
         created_by=user,
     )
 
-    taxable_total = Decimal("0.00")
-    cgst_total = Decimal("0.00")
-    sgst_total = Decimal("0.00")
-    igst_total = Decimal("0.00")
-    grand_total = Decimal("0.00")
+    grand_total = Decimal("0.000")
 
     for row in items_data:
         variant = row["variant"]
         qty = int(row["quantity"])
         if qty <= 0:
             raise ValidationError("Credit note item quantity must be positive.")
-        tax_rate = Decimal(str(row.get("tax_rate", variant.effective_gst_rate)))
         if row.get("gross_amount") is not None:
-            gross = money_round(row["gross_amount"])
-            unit_price = money_round(row.get("unit_price") or (gross / Decimal(qty)))
+            line_total = money_round(row["gross_amount"])
+            unit_price = money_round(row.get("unit_price") or (line_total / Decimal(qty)))
         else:
             unit_price = money_round(row["unit_price"])
-            gross = money_round(Decimal(qty) * unit_price)
-        taxable_val, cgst, sgst, igst, line_total = calculate_gst_line(
-            gross_after_discount=gross,
-            tax_rate=tax_rate,
-            place_of_supply_state=invoice.place_of_supply_state,
-            store_state=store_state,
-            tax_mode=invoice.tax_mode,
-        )
+            line_total = money_round(Decimal(qty) * unit_price)
 
         CreditNoteItem.objects.create(
             credit_note=cn,
             variant=variant,
-            hsn_code=variant.product.hsn_code,
             quantity=qty,
             unit_price=unit_price,
-            tax_rate=tax_rate,
-            taxable_value=taxable_val,
-            cgst_amount=cgst,
-            sgst_amount=sgst,
-            igst_amount=igst,
             line_total=line_total,
         )
-        taxable_total += taxable_val
-        cgst_total += cgst
-        sgst_total += sgst
-        igst_total += igst
         grand_total += line_total
 
-    cn.taxable_amount = money_round(taxable_total)
-    cn.cgst_total = money_round(cgst_total)
-    cn.sgst_total = money_round(sgst_total)
-    cn.igst_total = money_round(igst_total)
     cn.total_amount = money_round(grand_total)
     prior_credited = invoice.credit_notes.exclude(pk=cn.pk).values_list("total_amount", flat=True)
     if money_round(sum(prior_credited, Decimal("0.00")) + cn.total_amount) > invoice.grand_total:

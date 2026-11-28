@@ -22,15 +22,14 @@ from apps.payments.services import (
 def ledger_setup(db, store_settings, owner_user):
     cat = Category.objects.create(name="Boots")
     brand = Brand.objects.create(name="DesertWalk")
-    prod = Product.objects.create(name="Chelsea Boot", category=cat, brand=brand, hsn_code="6403", tax_rate=Decimal("10.00"))
+    prod = Product.objects.create(name="Chelsea Boot", style_code="CB-01", category=cat, brand=brand, units_per_degen=12)
     variant = ProductVariant.objects.create(
         product=prod,
         size="44",
         color="Brown",
         sku="DW-CB-44-BRN",
-        cost_price=Decimal("25.00"),
-        wholesale_price=Decimal("40.00"),
-        retail_price=Decimal("60.00"),
+        cost_price=Decimal("25.000"),
+        wholesale_price=Decimal("40.000"),
         reorder_level=2,
     )
     record_stock_movement(
@@ -41,10 +40,9 @@ def ledger_setup(db, store_settings, owner_user):
     )
     cust = Customer.objects.create(
         name="Hawalli Shoe Mart",
-        customer_type=Customer.CustomerType.WHOLESALE,
         phone="+96566667777",
         state_code="KW",
-        opening_balance=Decimal("50.00"),
+        opening_balance=Decimal("50.000"),
         payment_terms_days=15,
     )
     return cust, variant
@@ -54,7 +52,7 @@ def ledger_setup(db, store_settings, owner_user):
 def test_partial_and_full_payment_and_credit_ledger_balance(ledger_setup, billing_user):
     cust, variant = ledger_setup
 
-    # Invoice total: 5 * 40 = 200.00 + 10% GST = 220.00
+    # Invoice total: 5 * 40.000 = 200.000 (no tax)
     inv = create_invoice(
         customer=cust,
         items_data=[{"variant": variant, "quantity": 5}],
@@ -63,35 +61,35 @@ def test_partial_and_full_payment_and_credit_ledger_balance(ledger_setup, billin
         user=billing_user,
     )
     assert inv.status == Invoice.Status.ISSUED
-    assert cust.outstanding_balance == Decimal("270.00")  # 50 opening + 220 invoice
+    assert cust.outstanding_balance == Decimal("250.000")  # 50 opening + 200 invoice
     assert inv in get_overdue_invoices()
 
-    # Partial payment of 120.00
+    # Partial payment of 120.000
     record_customer_payment(
         customer=cust,
         invoice=inv,
-        amount=Decimal("120.00"),
+        amount=Decimal("120.000"),
         payment_mode="CASH",
         user=billing_user,
     )
     inv.refresh_from_db()
     assert inv.status == Invoice.Status.PARTIAL
-    assert inv.balance_due == Decimal("100.00")
-    assert cust.outstanding_balance == Decimal("150.00")
+    assert inv.balance_due == Decimal("80.000")
+    assert cust.outstanding_balance == Decimal("130.000")
 
-    # Remaining 100.00 paid via KNET
+    # Remaining 80.000 paid via KNET
     record_customer_payment(
         customer=cust,
         invoice=inv,
-        amount=Decimal("100.00"),
+        amount=Decimal("80.000"),
         payment_mode="KNET",
         user=billing_user,
     )
     inv.refresh_from_db()
     assert inv.status == Invoice.Status.PAID
-    assert inv.balance_due == Decimal("0.00")
+    assert inv.balance_due == Decimal("0.000")
     assert inv not in get_overdue_invoices()
-    assert cust.outstanding_balance == Decimal("50.00")
+    assert cust.outstanding_balance == Decimal("50.000")
 
 
 @pytest.mark.django_db
@@ -122,27 +120,27 @@ def test_customer_advance_apply_payment_reversal_aging_and_ledger(client, ledger
     # 2. Invoice 45 days ago -> aging bucket 31-60 days
     inv = create_invoice(
         customer=cust,
-        items_data=[{"variant": variant, "quantity": 5}],  # 220.00 total
+        items_data=[{"variant": variant, "quantity": 5}],  # 200.000 total (no tax)
         invoice_date=timezone.localdate() - timedelta(days=45),
         due_date=timezone.localdate() - timedelta(days=15),
         user=billing_user,
     )
     applied = apply_customer_advance(customer=cust, invoice=inv, user=billing_user)
-    assert applied == Decimal("100.00")
+    assert applied == Decimal("100.000")
     inv.refresh_from_db()
     assert inv.status == Invoice.Status.PARTIAL
-    assert inv.balance_due == Decimal("120.00")
+    assert inv.balance_due == Decimal("100.000")
     adv.refresh_from_db()
-    assert adv.unallocated_amount == Decimal("0.00")
+    assert adv.unallocated_amount == Decimal("0.000")
 
     aging = get_customer_aging()
-    assert aging[0]["b_31_60"] == Decimal("120.00")
+    assert aging[0]["b_31_60"] == Decimal("100.000")
 
-    # 3. Audited reversal restores invoice balance back to 220.00
+    # 3. Audited reversal restores invoice balance back to 200.000
     reverse_customer_payment(payment=adv, user=manager_user, reason="KNET reversal")
     inv.refresh_from_db()
     assert inv.status == Invoice.Status.ISSUED
-    assert inv.balance_due == Decimal("220.00")
+    assert inv.balance_due == Decimal("200.000")
 
     # 4. Customer ledger view renders cleanly
     client.force_login(manager_user)

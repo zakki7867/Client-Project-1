@@ -6,65 +6,116 @@
 <head>
   <meta charset="UTF-8" />
   <style>
-    @page { size: A4; margin: 14mm; }
-    body { font-family: Tahoma, sans-serif; font-size: 11px; color: #111827; }
-    .header { display: flex; justify-content: space-between; border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 12px; }
-    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-    th, td { border: 1px solid #cbd5e1; padding: 5px 6px; text-align: start; }
-    th { background: #f1f5f9; }
+    @page { size: A4; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { font-family: Tahoma, Arial, sans-serif; font-size: 11px; color: #0f172a; margin: 0; }
+    .sheet { border: 2px solid #0369a1; padding: 14px 16px; }
+    .inv-header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0369a1; padding-bottom: 10px; margin-bottom: 10px; }
+    .brand-title { margin: 0; font-size: 20px; font-weight: 800; color: #0c4a6e; }
+    .brand-sub { font-size: 11px; font-weight: 700; color: #0369a1; }
+    .inv-badge { display: inline-block; background: #0c4a6e; color: #fff; padding: 4px 10px; font-weight: 800; font-size: 12px; margin-bottom: 4px; }
+    .customer-box { border: 1px solid #7dd3fc; background: #f0f9ff; padding: 8px 10px; margin-bottom: 10px; }
+    table.items { width: 100%; border-collapse: collapse; margin-top: 6px; }
+    table.items th, table.items td { border: 1px solid #0369a1; padding: 5px 6px; }
+    table.items thead th { background: #0c4a6e; color: #fff; font-size: 10px; text-align: center; }
+    table.items thead th.left { text-align: start; }
     .num { text-align: end; direction: ltr; }
-    .totals { width: 280px; margin-inline-start: auto; margin-top: 14px; }
-    .terms { margin-top: 18px; font-size: 10px; color: #475569; border-top: 1px solid #e2e8f0; padding-top: 6px; }
+    .center { text-align: center; direction: ltr; }
+    .summary-grid { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; break-inside: avoid; }
+    .words-box { flex: 1; border: 1px solid #0369a1; padding: 8px 10px; background: #f8fafc; }
+    table.totals { width: 250px; border-collapse: collapse; }
+    table.totals th, table.totals td { border: 1px solid #0369a1; padding: 4px 8px; }
+    table.totals tr.grand th, table.totals tr.grand td { background: #e0f2fe; font-weight: 800; color: #0c4a6e; font-size: 12px; }
+    .ack-box { margin-top: 14px; border: 1px solid #0369a1; padding: 10px 12px; break-inside: avoid; }
+    .ack-note { font-size: 10px; font-style: italic; font-weight: 700; text-align: center; margin: 0 0 10px 0; }
+    .sig-table { width: 100%; border-collapse: collapse; }
+    .sig-table td { width: 50%; padding: 14px 8px 2px 0; border-bottom: 1px solid #334155; font-size: 10px; }
   </style>
 </head>
 <body>
-  <div class="header">
-    <div>
-      <h1 style="margin: 0; font-size: 18px;">{{ store_settings.store_name|default:"MARINA SHOES" }}</h1>
-      <div>{{ store_settings.address }}</div>
-      <div>{% trans "Phone:" %} {{ store_settings.phone }} | {% trans "Region:" %} {{ store_settings.state_code }} {% if store_settings.tax_registration_no %}| {% trans "Tax Reg. No.:" %} {{ store_settings.tax_registration_no }}{% endif %}</div>
+  <div class="sheet">
+    <div class="inv-header">
+      <div>
+        <h1 class="brand-title">{{ store_settings.store_name|default:"MARINA SHOES" }}</h1>
+        <div class="brand-sub">{% trans "Wholesale Footwear Trading" %}</div>
+        <div>{{ store_settings.address }}</div>
+        <div>{% if store_settings.phone %}{% trans "Tel:" %} {{ store_settings.phone }}{% endif %} {% if store_settings.state_code %}| {{ store_settings.state_code }}{% endif %}</div>
+      </div>
+      <div style="text-align: end;">
+        <div class="inv-badge">{% if invoice.invoice_type == 'CASH' %}{% trans "CASH INVOICE" %}{% else %}{% trans "CREDIT INVOICE" %}{% endif %}</div>
+        <div><strong>{% trans "Invoice No.:" %}</strong> {{ invoice }}</div>
+        <div><strong>{% trans "Date:" %}</strong> {{ invoice.invoice_date }}</div>
+        {% if invoice.invoice_type == 'CREDIT' %}<div><strong>{% trans "Due:" %}</strong> {{ invoice.due_date }}</div>{% endif %}
+      </div>
     </div>
-    <div style="text-align: end;">
-      <h2 style="margin: 0;">{% if invoice.total_tax > 0 %}{% trans "TAX INVOICE" %}{% else %}{% trans "INVOICE" %}{% endif %}</h2>
-      <div><strong>{{ invoice }}</strong></div>
-      <div>{% trans "Date:" %} {{ invoice.invoice_date }} | {% trans "Due:" %} {{ invoice.due_date }}</div>
+
+    <div class="customer-box">
+      <strong>{% trans "Mr. / Messrs.:" %}</strong> {{ invoice.customer.name }} &nbsp;&nbsp;|&nbsp;&nbsp; <strong>{% trans "Tel.:" %}</strong> {{ invoice.customer.phone }}<br />
+      <strong>{% trans "Address:" %}</strong> {{ invoice.billing_address|default:invoice.customer.address|default:"—" }} {% if invoice.customer.city %}({{ invoice.customer.city }}){% endif %}
+    </div>
+
+    <table class="items">
+      <thead>
+        <tr>
+          <th class="left" rowspan="2">{% trans "Description" %}</th>
+          <th rowspan="2">{% trans "Model No." %}</th>
+          <th rowspan="2">{% trans "Qty" %}</th>
+          <th rowspan="2">{% trans "Degen" %}</th>
+          <th colspan="2">{% trans "Price" %}</th>
+          <th colspan="2">{% trans "Total" %}</th>
+        </tr>
+        <tr>
+          <th>K.D.</th>
+          <th>Fils</th>
+          <th>K.D.</th>
+          <th>Fils</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for it in invoice.items.all %}
+        <tr>
+          <td>{{ it.description }}</td>
+          <td class="center">{{ it.model_no|default:it.variant.product.style_code|default:it.variant.sku }}</td>
+          <td class="num">{{ it.pair_quantity }}</td>
+          <td class="num"><strong>{{ it.quantity }}</strong></td>
+          <td class="num">{{ it.unit_price_kd_parts.0 }}</td>
+          <td class="center">{{ it.unit_price_kd_parts.1 }}</td>
+          <td class="num"><strong>{{ it.line_total_kd_parts.0 }}</strong></td>
+          <td class="center"><strong>{{ it.line_total_kd_parts.1 }}</strong></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <div class="summary-grid">
+      <div class="words-box">
+        <div style="font-weight: 700; color: #0369a1; font-size: 10px; margin-bottom: 3px;">{% trans "AMOUNT IN WORDS" %}</div>
+        <div style="font-weight: 700; font-size: 11px;">{{ invoice.amount_in_words }}</div>
+      </div>
+      <table class="totals">
+        <tr><td>{% trans "Subtotal" %}</td><td class="num">{{ store_settings.currency_symbol|default:"KD" }} {{ invoice.subtotal }}</td></tr>
+        {% if invoice.discount_total > 0 %}
+        <tr><td>{% trans "Discount" %}</td><td class="num">-{{ store_settings.currency_symbol|default:"KD" }} {{ invoice.discount_total }}</td></tr>
+        {% endif %}
+        <tr class="grand"><th>{% trans "Grand Total" %}</th><th class="num">{{ store_settings.currency_symbol|default:"KD" }} {{ invoice.grand_total }}</th></tr>
+        <tr><td>{% trans "Amount Paid" %}</td><td class="num">{{ store_settings.currency_symbol|default:"KD" }} {{ invoice.amount_paid }}</td></tr>
+        <tr><th>{% trans "Balance Due" %}</th><th class="num">{{ store_settings.currency_symbol|default:"KD" }} {{ invoice.balance_due }}</th></tr>
+      </table>
+    </div>
+
+    <div class="ack-box">
+      <p class="ack-note">{% trans "Received the above goods in good condition and I agree to pay the amount at the time of request." %}</p>
+      <table class="sig-table">
+        <tr>
+          <td><strong>{% trans "Received By:" %}</strong> {{ invoice.received_by }}</td>
+          <td><strong>{% trans "Customer Signature:" %}</strong> {% if invoice.customer_signature %}<img src="{{ invoice.customer_signature }}" style="height: 28px;" />{% endif %}</td>
+        </tr>
+        <tr>
+          <td><strong>{% trans "Salesman:" %}</strong> {{ invoice.salesman_name|default:invoice.created_by.get_full_name|default:invoice.created_by.username }}</td>
+          <td><strong>{% trans "Salesman Signature:" %}</strong></td>
+        </tr>
+      </table>
     </div>
   </div>
-  <div>
-    <strong>{% trans "Bill To:" %}</strong> {{ invoice.customer.name }} ({{ invoice.customer.phone }})<br />
-    {{ invoice.billing_address|default:invoice.customer.address }} | {% trans "Region:" %} {{ invoice.place_of_supply_state }} {% if invoice.customer.gstin %}| {% trans "CR / Tax ID:" %} {{ invoice.customer.gstin }}{% endif %}
-    {% if invoice.shipping_address %}<br /><strong>{% trans "Ship To:" %}</strong> {{ invoice.shipping_address }}{% endif %}
-  </div>
-  <table>
-    <thead>
-      <tr><th>{% trans "Item" %}</th><th>{% trans "Code" %}</th><th class="num">{% trans "Qty" %}</th><th class="num">{% trans "Rate" %}</th><th class="num">{% trans "Disc" %}</th><th class="num">{% trans "Net" %}</th>{% if invoice.total_tax > 0 %}<th class="num">{% trans "Tax" %}</th>{% endif %}<th class="num">{% trans "Total" %}</th></tr>
-    </thead>
-    <tbody>
-      {% for it in invoice.items.all %}
-      <tr>
-        <td>{{ it.description }}</td>
-        <td>{{ it.hsn_code }}</td>
-        <td class="num">{{ it.quantity }}</td>
-        <td class="num">{{ it.unit_price }}</td>
-        <td class="num">{{ it.discount_amount }}</td>
-        <td class="num">{{ it.taxable_value }}</td>
-        {% if invoice.total_tax > 0 %}<td class="num">{% if it.igst_amount > 0 %}{{ it.igst_amount }}{% else %}{{ it.cgst_amount|add:it.sgst_amount }}{% endif %}</td>{% endif %}
-        <td class="num">{{ it.line_total }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  <table class="totals">
-    <tr><td>{% trans "Subtotal (Net)" %}</td><td class="num">{{ store_settings.currency_symbol }} {{ invoice.taxable_amount }}</td></tr>
-    {% if invoice.total_tax > 0 %}
-    <tr><td>{% trans "Tax" %}</td><td class="num">{{ store_settings.currency_symbol }} {{ invoice.total_tax }}</td></tr>
-    {% endif %}
-    <tr><th>{% trans "Grand Total" %}</th><th class="num">{{ store_settings.currency_symbol }} {{ invoice.grand_total }}</th></tr>
-    <tr><td>{% trans "Paid" %}</td><td class="num">{{ store_settings.currency_symbol }} {{ invoice.amount_paid }}</td></tr>
-    <tr><th>{% trans "Balance Due" %}</th><th class="num">{{ store_settings.currency_symbol }} {{ invoice.balance_due }}</th></tr>
-  </table>
-  {% if invoice.terms_and_conditions %}
-  <div class="terms"><strong>{% trans "Terms & Conditions:" %}</strong> {{ invoice.terms_and_conditions }}</div>
-  {% endif %}
 </body>
 </html>

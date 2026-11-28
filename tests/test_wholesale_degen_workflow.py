@@ -1,0 +1,393 @@
+"""End-to-end verification tests for Kuwait Wholesale Footwear & Degen ERP workflow."""
+
+from decimal import Decimal
+import pytest
+from django.core.exceptions import ValidationError
+from django.urls import reverse
+from django.utils import timezone
+
+from apps.audit.models import AuditLog
+from apps.core.utils import amount_in_words_kwd, kd_fils_parts
+from apps.customers.models import Customer
+from apps.inventory.models import Brand, Category, Product, ProductVariant, StockMovement
+from apps.inventory.services import InsufficientStockError, record_stock_movement
+from apps.invoicing.models import Invoice
+from apps.invoicing.services import cancel_invoice, create_invoice, render_invoice_pdf_bytes
+from apps.payments.services import record_customer_payment
+from apps.purchases.models import Supplier
+from apps.purchases.services import receive_goods
+from apps.reports.views import REPORT_CARDS
+
+
+@pytest.mark.django_db
+def test_one_step_product_create_degen_math_and_stock_movements(client, owner_user):
+    cat = Category.objects.create(name="Men's Footwear")
+    brand = Brand.objects.create(name="Marina Wholesale")
+    client.force_login(owner_user)
+
+    # Create HA-11 with 24 pairs/degen and 50 Degen opening stock in one step
+    resp = client.post(
+        reverse("inventory:product_create"),
+        {
+            "name": "Men's Formal Shoes",
+            "style_code": "HA-11",
+            "category": cat.pk,
+            "brand": brand.pk,
+            "gender": Product.Gender.MEN,
+            "units_per_degen": "24",
+            "status": Product.Status.ACTIVE,
+            "initial_size": "40-45",
+            "initial_color": "Black",
+            "initial_sku": "HA-11-BLK",
+            "cost_price": "20.000",
+            "wholesale_price": "26.000",
+            "reorder_level": "10",
+            "opening_stock": "50",
+        },
+    )
+    assert resp.status_code == 302
+    prod = Product.objects.get(style_code="HA-11")
+    var = prod.variants.get(sku="HA-11-BLK")
+    assert var.units_per_degen == 24
+    assert var.current_stock == 50
+    assert var.current_pairs == 1200  # 50 Degen * 24 pairs/degen
+
+    # Configurable pairs/degen (12 pairs/degen)
+    prod12 = Product.objects.create(
+        name="Boys Loafers",
+        style_code="HA-12",
+        category=cat,
+        brand=brand,
+        units_per_degen=12,
+    )
+    var12 = ProductVariant.objects.create(
+        product=prod12,
+        size="30-35",
+        color="Brown",
+        sku="HA-12-BRN",
+        cost_price=Decimal("12.000"),
+        wholesale_price=Decimal("18.000"),
+        reorder_level=10,
+    )
+    record_stock_movement(variant=var12, movement_type=StockMovement.MovementType.OPENING_STOCK, quantity=5, user=owner_user)
+    assert var12.current_pairs == 60  # 5 * 12
+
+    # Receive 10 Degen via GRN (+10 -> 60), sell 2 Degen (-2 -> 58)
+    sup = Supplier.objects.create(name="Gulf Shoemakers", phone="+96522223333")
+    receive_goods(
+        supplier=sup,
+        items_data=[{"variant": var, "quantity_received": 10, "unit_cost": Decimal("20.000")}],
+        user=owner_user,
+    )
+    assert var.current_stock == 60
+
+    cust = Customer.objects.create(name="Al-Rai Footwear Co.", phone="+96599887766")
+    create_invoice(customer=cust, items_data=[{"variant": var, "quantity": 2}], user=owner_user, issue_now=True)
+    assert var.current_stock == 58
+
+    # Adjustment logs previous_stock and new_stock accurately
+    mv_adj = record_stock_movement(
+        variant=var,
+        movement_type=StockMovement.MovementType.ADJUSTMENT,
+        quantity=3,
+        direction="OUT",
+        reason="Box damage write-off",
+        user=owner_user,
+    )
+    assert mv_adj.previous_stock == 58
+    assert mv_adj.new_stock == 55
+    assert var.current_stock == 55
+
+    # Low-stock vs Out-of-stock filters (var12 has 5 <= reorder_level 10 -> low; var_zero has 0 -> out)
+    var_zero = ProductVariant.objects.create(
+        product=prod, size="46", color="Tan", sku="HA-11-TAN",
+        cost_price=Decimal("20.000"), wholesale_price=Decimal("26.000"), reorder_level=10,
+    )
+    assert var12 in ProductVariant.objects.low_stock()
+    assert var_zero in ProductVariant.objects.out_of_stock()
+
+    resp_low = client.get(reverse("inventory:low_stock"))
+    resp_out = client.get(reverse("inventory:low_stock"), {"filter": "out"})
+    assert resp_low.status_code == 200 and "HA-12-BRN" in resp_low.content.decode()
+    assert resp_out.status_code == 200 and "HA-11-TAN" in resp_out.content.decode()
+    assert "HA-12-BRN" not in resp_out.content.decode()
+
+    # Negative stock prevention
+    with pytest.raises(InsufficientStockError):
+        record_stock_movement(variant=var_zero, movement_type=StockMovement.MovementType.SALE, quantity=1, user=owner_user)
+
+
+@pytest.mark.django_db
+def test_exact_268_kwd_wholesale_billing_words_print_pdf_and_signature(client, owner_user):
+    cat = Category.objects.create(name="Wholesale Sandals")
+    brand = Brand.objects.create(name="Marina")
+    models_spec = [
+        ("HA-11", Decimal("26.000"), 2),  # 52.000
+        ("HA-02", Decimal("27.000"), 2),  # 54.000
+        ("HA-04", Decimal("27.000"), 2),  # 54.000
+        ("HA-05", Decimal("27.000"), 2),  # 54.000
+        ("HA-21", Decimal("27.000"), 2),  # 54.000
+    ]
+    variants = []
+    for code, price, qty in models_spec:
+        prod = Product.objects.create(name=f"Model {code}", style_code=code, category=cat, brand=brand, units_per_degen=24)
+        var = ProductVariant.objects.create(
+            product=prod, size="Assorted", color="Black", sku=f"{code}-BLK",
+            cost_price=Decimal("20.000"), wholesale_price=price, reorder_level=5,
+        )
+        record_stock_movement(variant=var, movement_type=StockMovement.MovementType.OPENING_STOCK, quantity=20, user=owner_user)
+        variants.append((var, qty, price))
+
+    cust = Customer.objects.create(name="Mubarakiya Shoes", phone="+96550001111")
+    inv = create_invoice(
+        customer=cust,
+        invoice_type=Invoice.InvoiceType.CREDIT,
+        items_data=[{"variant": v, "quantity": q, "unit_price": p} for v, q, p in variants],
+        received_by="Ahmed Ali",
+        salesman_name="Tariq",
+        user=owner_user,
+        issue_now=True,
+    )
+
+    # 2*26 + 4*(2*27) = 52 + 216 = 268.000 KD (no double multiplication by 24 pairs!)
+    assert inv.subtotal == Decimal("268.000")
+    assert inv.grand_total == Decimal("268.000")
+    assert kd_fils_parts(inv.grand_total) == ("268", "000")
+    assert amount_in_words_kwd(Decimal("268.000")) == "Two Hundred and Sixty-Eight Kuwaiti Dinars Only"
+    assert amount_in_words_kwd(Decimal("125.500")) == "One Hundred and Twenty-Five Kuwaiti Dinars and Five Hundred Fils Only"
+
+    first_item = inv.items.get(model_no="HA-11")
+    assert first_item.units_per_degen == 24
+    assert first_item.pair_quantity == 48
+    assert first_item.line_total == Decimal("52.000")
+
+    # Print HTML verification
+    client.force_login(owner_user)
+    resp_print = client.get(reverse("invoicing:invoice_print", args=[inv.pk]))
+    assert resp_print.status_code == 200
+    html = resp_print.content.decode()
+    for expected in (
+        "MARINA SHOES",
+        "CREDIT INVOICE",
+        "HA-11",
+        "K.D.",
+        "Fils",
+        "Two Hundred and Sixty-Eight Kuwaiti Dinars Only",
+        "Received the above goods in good condition and I agree to pay the amount at the time of request.",
+        "Customer Signature",
+        "Salesman Signature",
+    ):
+        assert expected in html
+
+    # Digital signature save endpoint updates issued invoice safely
+    sig_b64 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    resp_sign = client.post(
+        reverse("invoicing:invoice_sign", args=[inv.pk]),
+        {"received_by": "Khalid", "salesman_name": "Tariq", "customer_signature": sig_b64},
+    )
+    assert resp_sign.status_code == 302
+    inv.refresh_from_db()
+    assert inv.received_by == "Khalid"
+    assert inv.customer_signature == sig_b64
+
+    # PDF render works (or raises clear WeasyPrint error if GTK missing)
+    try:
+        pdf_bytes = render_invoice_pdf_bytes(inv)
+        assert pdf_bytes.startswith(b"%PDF")
+    except RuntimeError as exc:
+        assert "WeasyPrint" in str(exc)
+
+
+@pytest.mark.django_db
+def test_cash_vs_credit_invoice_quick_add_draft_edit_cancel_and_reports(client, owner_user, billing_user):
+    cat = Category.objects.create(name="Wholesale Casual")
+    brand = Brand.objects.create(name="Marina")
+    prod = Product.objects.create(name="Casual Slip-On", style_code="HA-99", category=cat, brand=brand, units_per_degen=24)
+    var = ProductVariant.objects.create(
+        product=prod, size="40-44", color="Navy", sku="HA-99-NVY",
+        cost_price=Decimal("15.000"), wholesale_price=Decimal("25.000"),
+    )
+    record_stock_movement(variant=var, movement_type=StockMovement.MovementType.OPENING_STOCK, quantity=30, user=owner_user)
+
+    client.force_login(billing_user)
+
+    # 1. Quick-add customer AJAX endpoint during billing
+    resp_qcust = client.post(
+        reverse("customers:customer_quick_create"),
+        {"name": "Quick Buyer Co.", "phone": "+96591234567", "city": "Farwaniya"},
+    )
+    assert resp_qcust.status_code == 201
+    qcust_data = resp_qcust.json()
+    cust = Customer.objects.get(pk=qcust_data["id"])
+    assert cust.name == "Quick Buyer Co."
+
+    # 2. CASH invoice automatically pays in full -> PAID, balance 0.000
+    inv_cash = create_invoice(
+        customer=cust,
+        invoice_type=Invoice.InvoiceType.CASH,
+        items_data=[{"variant": var, "quantity": 2}],
+        user=billing_user,
+        issue_now=True,
+    )
+    assert inv_cash.grand_total == Decimal("50.000")
+    assert inv_cash.amount_paid == Decimal("50.000")
+    assert inv_cash.balance_due == Decimal("0.000")
+    assert inv_cash.status == Invoice.Status.PAID
+    assert cust.outstanding_balance == Decimal("0.000")
+
+    # 3. CREDIT invoice leaves balance open until paid
+    inv_credit = create_invoice(
+        customer=cust,
+        invoice_type=Invoice.InvoiceType.CREDIT,
+        items_data=[{"variant": var, "quantity": 4}],
+        user=billing_user,
+        issue_now=True,
+    )
+    assert inv_credit.grand_total == Decimal("100.000")
+    assert inv_credit.balance_due == Decimal("100.000")
+    assert inv_credit.status == Invoice.Status.ISSUED
+    assert cust.outstanding_balance == Decimal("100.000")
+
+    record_customer_payment(customer=cust, invoice=inv_credit, amount=Decimal("40.000"), payment_mode="KNET", user=billing_user)
+    inv_credit.refresh_from_db()
+    assert inv_credit.status == Invoice.Status.PARTIAL
+    assert inv_credit.balance_due == Decimal("60.000")
+    assert cust.outstanding_balance == Decimal("60.000")
+
+    # 4. Duplicate invoice submission token guard on invoicing:invoice_create
+    form_get = client.get(reverse("invoicing:invoice_create"))
+    sub_token = form_get.context["submission_token"]
+    payload = {
+        "submission_token": sub_token,
+        "customer": cust.pk,
+        "location": inv_credit.location_id,
+        "invoice_type": "CREDIT",
+        "invoice_date": timezone.localdate().isoformat(),
+        "issue_now": "on",
+        "items-TOTAL_FORMS": "1",
+        "items-INITIAL_FORMS": "0",
+        "items-MIN_NUM_FORMS": "1",
+        "items-MAX_NUM_FORMS": "1000",
+        "items-0-variant": var.pk,
+        "items-0-quantity": "1",
+        "items-0-unit_price": "",
+        "items-0-discount_percent": "",
+    }
+    assert client.post(reverse("invoicing:invoice_create"), payload).status_code == 302
+    count_after_first = Invoice.objects.count()
+    assert client.post(reverse("invoicing:invoice_create"), payload).status_code == 302
+    assert Invoice.objects.count() == count_after_first  # no duplicate created
+
+    # 5. Draft invoice can be edited via invoicing:invoice_edit before issuing
+    draft = create_invoice(customer=cust, items_data=[{"variant": var, "quantity": 1}], user=billing_user, issue_now=False)
+    assert draft.status == Invoice.Status.DRAFT
+    resp_edit = client.post(
+        reverse("invoicing:invoice_edit", args=[draft.pk]),
+        {
+            "customer": cust.pk,
+            "location": inv_credit.location_id,
+            "invoice_type": "CREDIT",
+            "invoice_date": timezone.localdate().isoformat(),
+            "items-TOTAL_FORMS": "1",
+            "items-INITIAL_FORMS": "0",
+            "items-MIN_NUM_FORMS": "1",
+            "items-MAX_NUM_FORMS": "1000",
+            "items-0-variant": var.pk,
+            "items-0-quantity": "3",
+            "items-0-unit_price": "",
+            "items-0-discount_percent": "",
+        },
+    )
+    assert resp_edit.status_code == 302
+    draft.refresh_from_db()
+    assert draft.grand_total == Decimal("75.000")
+
+    # 6. Cancelled invoice restores stock with CANCELLED_INVOICE movement
+    stock_before_cancel = var.current_stock
+    inv_to_cancel = create_invoice(customer=cust, items_data=[{"variant": var, "quantity": 2}], user=owner_user, issue_now=True)
+    assert var.current_stock == stock_before_cancel - 2
+    cancel_invoice(invoice=inv_to_cancel, user=owner_user, reason="Order cancelled by buyer")
+    assert var.current_stock == stock_before_cancel
+    assert StockMovement.objects.filter(
+        variant=var,
+        movement_type=StockMovement.MovementType.CANCELLED_INVOICE,
+        reference=f"CANCEL:{inv_to_cancel.invoice_number}",
+    ).exists()
+
+    # 7. Ensure all Wholesale Report Cards render cleanly and exclude GST / Retail
+    client.force_login(owner_user)
+    keys = {c["key"] for c in REPORT_CARDS}
+    assert "gst_summary" not in keys
+    assert "wholesale_vs_retail" not in keys
+    for key in ("cash_sales", "credit_sales", "daily_sales", "monthly_sales", "sales_by_customer", "pending_payments", "sales_by_product"):
+        assert key in keys
+        assert client.get(reverse("reports:detail", args=[key])).status_code == 200
+
+    with pytest.raises(ValidationError):
+        inv_credit.delete()
+    draft_pk = draft.pk
+    draft.delete()
+    assert not Invoice.objects.filter(pk=draft_pk).exists()
+
+
+@pytest.mark.django_db
+def test_qa_privacy_audit_and_invoice_math_regressions(
+    client, owner_user, billing_user, storekeeper_user
+):
+    """Regression coverage for dashboard context privacy, login/logout audits, and unknown report scoping."""
+    cat = Category.objects.create(name="Regression Boots")
+    brand = Brand.objects.create(name="Marina QA")
+    prod = Product.objects.create(name="Reg Shoe", style_code="REG-01", category=cat, brand=brand, units_per_degen=24)
+    var = ProductVariant.objects.create(
+        product=prod, size="42", color="Black", sku="REG-01-BLK",
+        cost_price=Decimal("400.000"), wholesale_price=Decimal("600.000"),
+    )
+    record_stock_movement(variant=var, movement_type=StockMovement.MovementType.OPENING_STOCK, quantity=20, user=owner_user)
+    cust = Customer.objects.create(name="Reg Customer", phone="+96591110000")
+    create_invoice(customer=cust, items_data=[{"variant": var, "quantity": 2}], user=owner_user, issue_now=True)
+
+    # 1. Billing Staff context must omit restricted financial metrics (None / empty)
+    client.force_login(billing_user)
+    resp_bill = client.get(reverse("dashboard:home"))
+    assert resp_bill.status_code == 200
+    for hidden_key in (
+        "gross_profit_estimate",
+        "todays_gross_profit",
+        "todays_net_profit",
+        "supplier_payables",
+        "cash_balance",
+        "bank_balance",
+        "todays_expenses",
+        "monthly_expenses",
+        "stock_value",
+    ):
+        assert resp_bill.context[hidden_key] is None
+    assert resp_bill.context["upcoming_suppliers"] == []
+
+    # 2. Storekeeper context must omit both financial metrics AND customer sales/receivables metrics
+    client.force_login(storekeeper_user)
+    resp_sk = client.get(reverse("dashboard:home"))
+    assert resp_sk.status_code == 200
+    for hidden_sk in ("pending_receivables", "todays_sales", "todays_collections", "monthly_sales_total"):
+        assert resp_sk.context[hidden_sk] is None
+    assert resp_sk.context["overdue_count"] == 0
+    assert resp_sk.context["pending_customer_invoices"] == []
+    assert resp_sk.context["recent_invoices"] == []
+
+    # 3. Unknown report key renders only role-authorized report groups
+    resp_unk = client.get(reverse("reports:detail", args=["nonexistent_key"]))
+    assert resp_unk.status_code == 200
+    assert "Inventory Reports" in resp_unk.content.decode()
+    assert "Financial Reports" not in resp_unk.content.decode()
+
+    # 4. Login & Logout create immutable AuditLog events
+    client.logout()
+    resp_login = client.post(
+        reverse("accounts:login"),
+        {"email": owner_user.email, "password": "Password123!"},
+    )
+    assert resp_login.status_code == 302
+    assert AuditLog.objects.filter(user=owner_user, model_name="User", notes="User signed in").exists()
+    resp_logout = client.post(reverse("accounts:logout"))
+    assert resp_logout.status_code == 302
+    assert AuditLog.objects.filter(user=owner_user, model_name="User", notes="User signed out").exists()

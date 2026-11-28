@@ -1,7 +1,7 @@
 from decimal import Decimal
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import F, Q, Sum, Value
 from django.db.models.functions import Coalesce
@@ -53,7 +53,7 @@ class Brand(TimeStampedModel):
 
 
 class Product(SoftDeleteModel):
-    """Master footwear style (e.g., 'Marina Classic Loafer') with HSN, gender, image & tax rate."""
+    """Master wholesale footwear style (e.g., 'Men's Shoes HA-11') with configurable Degen pack size."""
 
     class Gender(models.TextChoices):
         MEN = "MEN", _("Men")
@@ -65,20 +65,24 @@ class Product(SoftDeleteModel):
         ACTIVE = "ACTIVE", _("Active")
         INACTIVE = "INACTIVE", _("Inactive")
 
-    name = models.CharField(max_length=160, db_index=True)
-    style_code = models.CharField(max_length=50, blank=True, db_index=True)
+    name = models.CharField(max_length=160, db_index=True, verbose_name="Product Name")
+    style_code = models.CharField(
+        max_length=50,
+        blank=True,
+        db_index=True,
+        verbose_name="Model / Product No.",
+        help_text="Model or article number (e.g., HA-11, HA-02).",
+    )
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="products")
     brand = models.ForeignKey(Brand, on_delete=models.PROTECT, related_name="products")
     gender = models.CharField(max_length=10, choices=Gender.choices, default=Gender.UNISEX, db_index=True)
-    hsn_code = models.CharField(max_length=20, blank=True, db_index=True, verbose_name="Item / Tariff Code", help_text="Optional customs/tariff code (e.g., 6403)")
-    tax_rate = models.DecimalField(
-        max_digits=5,
-        decimal_places=2,
-        default=Decimal("0.00"),
-        validators=[MinValueValidator(Decimal("0.00")), MaxValueValidator(Decimal("100.00"))],
-        help_text="Default tax percentage (0.00% in Kuwait by default).",
+    units_per_degen = models.PositiveIntegerField(
+        default=24,
+        validators=[MinValueValidator(1)],
+        verbose_name="Units per Degen (Pairs)",
+        help_text="Number of shoe pairs in 1 Degen / Carton for this product (e.g., 12, 24).",
     )
-    unit = models.CharField(max_length=20, default="PAIR")
+    unit = models.CharField(max_length=20, default="DEGEN")
     image = models.ImageField(upload_to="products/", blank=True, null=True, validators=[validate_image_upload])
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.ACTIVE, db_index=True)
     description = models.TextField(blank=True)
@@ -87,7 +91,7 @@ class Product(SoftDeleteModel):
         ordering = ["name"]
 
     def __str__(self):
-        return f"{self.brand.name} {self.name}"
+        return f"{self.name} ({self.style_code})" if self.style_code else f"{self.brand.name} {self.name}"
 
 
 class ProductVariantQuerySet(SoftDeleteQuerySet):
@@ -98,6 +102,9 @@ class ProductVariantQuerySet(SoftDeleteQuerySet):
 
     def low_stock(self):
         return self.with_stock().filter(calculated_stock__lte=F("reorder_level"))
+
+    def out_of_stock(self):
+        return self.with_stock().filter(calculated_stock__lte=0)
 
 
 class ActiveVariantManager(models.Manager):
@@ -110,40 +117,34 @@ class ActiveVariantManager(models.Manager):
     def low_stock(self):
         return self.get_queryset().low_stock()
 
+    def out_of_stock(self):
+        return self.get_queryset().out_of_stock()
+
 
 class ProductVariant(SoftDeleteModel):
-    """Specific size + color SKU of a Product. Stock is tracked via StockMovement & StockBalance."""
+    """Specific wholesale pack/SKU of a Product. Stock & pricing are tracked per Degen/Carton."""
 
     product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="variants")
-    size = models.CharField(max_length=20, db_index=True)
-    color = models.CharField(max_length=50, db_index=True)
+    size = models.CharField(max_length=20, db_index=True, default="Assorted")
+    color = models.CharField(max_length=50, db_index=True, default="Standard")
     sku = models.CharField(max_length=64, unique=True, blank=True, db_index=True)
     barcode = models.CharField(max_length=64, unique=True, null=True, blank=True, db_index=True)
     cost_price = models.DecimalField(
         max_digits=13,
         decimal_places=3,
         validators=[MinValueValidator(Decimal("0.000"))],
+        verbose_name="Cost Price per Degen (KD)",
     )
     wholesale_price = models.DecimalField(
         max_digits=13,
         decimal_places=3,
         validators=[MinValueValidator(Decimal("0.000"))],
+        verbose_name="Wholesale Selling Price per Degen (KD)",
     )
-    retail_price = models.DecimalField(
-        max_digits=13,
-        decimal_places=3,
-        validators=[MinValueValidator(Decimal("0.000"))],
+    reorder_level = models.PositiveIntegerField(
+        default=10,
+        verbose_name="Low Stock Alert Threshold (Degen)",
     )
-    gst_rate = models.DecimalField(
-        max_digits=5,
-        decimal_places=2,
-        null=True,
-        blank=True,
-        verbose_name="Tax Rate Override (%)",
-        validators=[MinValueValidator(Decimal("0.00")), MaxValueValidator(Decimal("100.00"))],
-        help_text="Optional variant tax override; blank uses product tax rate.",
-    )
-    reorder_level = models.PositiveIntegerField(default=5)
     is_active = models.BooleanField(default=True, db_index=True)
 
     objects = ActiveVariantManager()
@@ -184,11 +185,12 @@ class ProductVariant(SoftDeleteModel):
         super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"{self.product.name} — {self.color} / Size {self.size} ({self.sku})"
+        model_ref = f" [{self.product.style_code}]" if self.product.style_code else ""
+        return f"{self.product.name}{model_ref} — {self.color} / {self.size} ({self.sku})"
 
     @property
-    def effective_gst_rate(self) -> Decimal:
-        return Decimal(self.gst_rate if self.gst_rate is not None else self.product.tax_rate)
+    def units_per_degen(self) -> int:
+        return int(self.product.units_per_degen or 1)
 
     @property
     def current_stock(self) -> int:
@@ -196,6 +198,10 @@ class ProductVariant(SoftDeleteModel):
             return int(self.calculated_stock)
         total = self.stock_movements.aggregate(total=Coalesce(Sum("signed_quantity"), Value(0)))["total"]
         return int(total or 0)
+
+    @property
+    def current_pairs(self) -> int:
+        return self.current_stock * self.units_per_degen
 
     def current_stock_at(self, location: StoreLocation | None = None) -> int:
         if location is None:
@@ -207,6 +213,10 @@ class ProductVariant(SoftDeleteModel):
             total=Coalesce(Sum("signed_quantity"), Value(0))
         )["total"]
         return int(total or 0)
+
+    @property
+    def is_out_of_stock(self) -> bool:
+        return self.current_stock <= 0
 
     @property
     def is_low_stock(self) -> bool:
@@ -235,12 +245,13 @@ class StockMovement(models.Model):
 
     class MovementType(models.TextChoices):
         OPENING_STOCK = "OPENING_STOCK", _("Opening Stock (+)")
-        PURCHASE = "PURCHASE", _("Purchase (+)")
-        SALE = "SALE", _("Sale (-)")
-        SALE_RETURN = "SALE_RETURN", _("Sale Return (+)")
+        PURCHASE = "PURCHASE", _("Stock Received (+)")
+        SALE = "SALE", _("Wholesale Sale (-)")
+        SALE_RETURN = "SALE_RETURN", _("Sales Return (+)")
         PURCHASE_RETURN = "PURCHASE_RETURN", _("Purchase Return (-)")
+        CANCELLED_INVOICE = "CANCELLED_INVOICE", _("Cancelled Invoice Stock Restoration (+)")
         DAMAGE = "DAMAGE", _("Damage (-)")
-        ADJUSTMENT = "ADJUSTMENT", _("Adjustment (+/-)")
+        ADJUSTMENT = "ADJUSTMENT", _("Stock Adjustment (+/-)")
         TRANSFER_IN = "TRANSFER_IN", _("Transfer In (+)")
         TRANSFER_OUT = "TRANSFER_OUT", _("Transfer Out (-)")
 
@@ -252,6 +263,7 @@ class StockMovement(models.Model):
         MovementType.OPENING_STOCK,
         MovementType.PURCHASE,
         MovementType.SALE_RETURN,
+        MovementType.CANCELLED_INVOICE,
         MovementType.TRANSFER_IN,
     }
     OUTBOUND_TYPES = {
@@ -269,15 +281,25 @@ class StockMovement(models.Model):
         null=True,
         blank=True,
     )
-    movement_type = models.CharField(max_length=20, choices=MovementType.choices, db_index=True)
+    movement_type = models.CharField(max_length=25, choices=MovementType.choices, db_index=True)
     direction = models.CharField(max_length=5, choices=Direction.choices, default=Direction.IN)
     quantity = models.PositiveIntegerField(validators=[MinValueValidator(1)])
     signed_quantity = models.IntegerField(editable=False)
+    previous_stock = models.IntegerField(default=0)
+    new_stock = models.IntegerField(default=0)
     reference = models.CharField(max_length=120, blank=True, db_index=True)
     reason = models.CharField(max_length=120, blank=True)
     notes = models.TextField(blank=True)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="stock_movements")
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    @property
+    def quantity_added(self) -> int:
+        return self.quantity if self.direction == self.Direction.IN else 0
+
+    @property
+    def quantity_removed(self) -> int:
+        return self.quantity if self.direction == self.Direction.OUT else 0
 
     class Meta:
         ordering = ["-created_at", "-id"]

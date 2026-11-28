@@ -12,6 +12,71 @@ def money_round(value) -> Decimal:
     return Decimal(str(value)).quantize(THREE_PLACES, rounding=ROUND_HALF_UP)
 
 
+def kd_fils_parts(value) -> tuple[str, str]:
+    """Split a KWD Decimal into whole Dinars string and 3-digit Fils string."""
+    rounded = money_round(value)
+    whole = int(rounded)
+    fils = int((rounded - Decimal(whole)) * Decimal("1000"))
+    return f"{whole:,}", f"{fils:03d}"
+
+
+_ONES = [
+    "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
+    "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen",
+    "Seventeen", "Eighteen", "Nineteen",
+]
+_TENS = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"]
+_SCALES = [(1_000_000_000, "Billion"), (1_000_000, "Million"), (1_000, "Thousand")]
+
+
+def _int_to_words(n: int) -> str:
+    """Convert a non-negative integer (< 1 trillion) to English words with proper 'and' phrasing."""
+    if n == 0:
+        return "Zero"
+
+    def _under_1000(x: int) -> str:
+        parts = []
+        hundreds, rem = divmod(x, 100)
+        if hundreds:
+            parts.append(f"{_ONES[hundreds]} Hundred")
+            if rem:
+                parts.append("and")
+        if rem:
+            if rem < 20:
+                parts.append(_ONES[rem])
+            else:
+                tens, ones = divmod(rem, 10)
+                parts.append(f"{_TENS[tens]}-{_ONES[ones]}" if ones else _TENS[tens])
+        return " ".join(parts)
+
+    segments = []
+    remaining = n
+    for scale_val, scale_name in _SCALES:
+        chunk, remaining = divmod(remaining, scale_val)
+        if chunk:
+            segments.append(f"{_under_1000(chunk)} {scale_name}")
+    if remaining:
+        if segments and remaining < 100:
+            segments.append(f"and {_under_1000(remaining)}")
+        else:
+            segments.append(_under_1000(remaining))
+    return " ".join(segments)
+
+
+def amount_in_words_kwd(value) -> str:
+    """Format a KWD monetary amount into English words (Kuwaiti Dinars & Fils)."""
+    rounded = abs(money_round(value))
+    dinars = int(rounded)
+    fils = int((rounded - Decimal(dinars)) * Decimal("1000"))
+
+    dinar_label = "Kuwaiti Dinar" if dinars == 1 else "Kuwaiti Dinars"
+    result = f"{_int_to_words(dinars)} {dinar_label}"
+    if fils > 0:
+        fil_label = "Fil" if fils == 1 else "Fils"
+        result = f"{result} and {_int_to_words(fils)} {fil_label}"
+    return f"{result} Only"
+
+
 def get_financial_year(on_date: date | None = None, start_month: int = 4) -> str:
     """Return financial year string (e.g., '2026-27') for a given date."""
     target = on_date or date.today()

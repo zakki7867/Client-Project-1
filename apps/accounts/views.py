@@ -101,6 +101,14 @@ class UserLoginView(LoginView):
         cache.delete_many([ip_key, user_key, uname_ip_key, uname_key])
 
         auth_login(self.request, user)
+        log_audit(
+            user=user,
+            action=AuditLog.Action.UPDATE,
+            instance=user,
+            changes={"event": "login", "remember_me": bool(form.cleaned_data.get("remember_me"))},
+            request=self.request,
+            notes="User signed in",
+        )
         remember = form.cleaned_data.get("remember_me")
         if remember:
             self.request.session.set_expiry(getattr(settings, "REMEMBER_ME_COOKIE_AGE", 1209600))
@@ -354,6 +362,16 @@ class UserLogoutView(View):
         return render(request, self.template_name)
 
     def post(self, request):
+        actor = request.user if request.user.is_authenticated else None
+        if actor is not None:
+            log_audit(
+                user=actor,
+                action=AuditLog.Action.UPDATE,
+                instance=actor,
+                changes={"event": "logout"},
+                request=request,
+                notes="User signed out",
+            )
         auth_logout(request)
         messages.success(request, _("You have been securely signed out."))
         return redirect("accounts:login")

@@ -26,7 +26,7 @@
       <tr class="hover:bg-slate-50">
         <td class="px-4 py-3 font-semibold text-sky-700"><a href="{% url 'purchases:supplier_detail' s.pk %}" class="hover:underline">{{ s.name }}</a></td>
         <td class="px-4 py-3">{{ s.phone }}</td>
-        <td class="px-4 py-3">{{ s.state_code }} {% if s.gstin %}&middot; {{ s.gstin }}{% endif %}</td>
+        <td class="px-4 py-3">{{ s.state_code }} {% if s.address %}&middot; {{ s.address|truncatechars:40 }}{% endif %}</td>
         <td class="px-4 py-3 text-right font-semibold">{{ store_settings.currency_symbol|default:"KD" }} {{ s.outstanding_balance }}</td>
         <td class="px-4 py-3 text-right space-x-2">
           <a href="{% url 'purchases:supplier_detail' s.pk %}" class="text-sky-600 hover:underline">{% trans "View" %}</a>

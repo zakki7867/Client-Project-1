@@ -20,7 +20,6 @@ class SupplierSerializer(serializers.ModelSerializer):
             "contact_person",
             "phone",
             "email",
-            "gstin",
             "state_code",
             "address",
             "opening_balance",

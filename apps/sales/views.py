@@ -11,7 +11,7 @@ from django.views.generic import DetailView, ListView
 
 from apps.accounts.models import User
 from apps.accounts.permissions import RoleRequiredMixin
-from apps.core.models import StoreLocation, StoreSettings
+from apps.core.models import StoreLocation
 from apps.core.utils import money_round
 from apps.customers.models import Customer
 from apps.inventory.models import ProductVariant
@@ -19,9 +19,8 @@ from apps.inventory.services import InsufficientStockError
 from apps.invoicing.models import Invoice
 from apps.invoicing.services import CreditLimitExceededError, create_invoice
 from apps.payments.models import CustomerPayment
-from apps.payments.services import record_customer_payment
 from .forms import SalesLineItemFormSet, SalesOrderForm, SalesReturnLineFormSet, SalesReturnOptionsForm
-from .models import PriceList, SalesOrder, SalesReturn
+from .models import SalesOrder, SalesReturn
 from .services import convert_sales_order_to_invoice, create_sales_order, process_sales_exchange, process_sales_return
 
 SALES_ROLES = (User.Role.OWNER, User.Role.MANAGER, User.Role.BILLING_STAFF)
@@ -43,12 +42,10 @@ class SalesOrderCreateView(RoleRequiredMixin, View):
     template_name = "sales/order_form.html"
 
     def get(self, request):
-        store = StoreSettings.get_settings()
         form = SalesOrderForm(
             initial={
                 "order_date": timezone.localdate(),
                 "location": StoreLocation.get_default().pk,
-                "tax_mode": store.default_tax_mode,
             }
         )
         formset = SalesLineItemFormSet(prefix="items")
@@ -72,8 +69,6 @@ class SalesOrderCreateView(RoleRequiredMixin, View):
                 so = create_sales_order(
                     customer=form.cleaned_data["customer"],
                     location=form.cleaned_data["location"],
-                    price_list=form.cleaned_data["price_list"],
-                    tax_mode=form.cleaned_data["tax_mode"],
                     invoice_discount=form.cleaned_data.get("invoice_discount") or 0,
                     order_date=form.cleaned_data["order_date"],
                     notes=form.cleaned_data.get("notes", ""),
@@ -120,13 +115,12 @@ class ConvertOrderToInvoiceView(RoleRequiredMixin, View):
 
 
 class POSView(RoleRequiredMixin, View):
-    """Fast HTMX-assisted Point of Sale screen for retail and wholesale billing."""
+    """Fast HTMX-assisted Wholesale Billing / POS screen based on Degen cartons."""
 
     allowed_roles = SALES_ROLES
     template_name = "sales/pos.html"
 
     def _context(self, request=None):
-        store = StoreSettings.get_settings()
         pos_token = uuid.uuid4().hex
         if request is not None:
             request.session["active_pos_token"] = pos_token
@@ -138,11 +132,9 @@ class POSView(RoleRequiredMixin, View):
             "variants": ProductVariant.objects.filter(
                 is_active=True, product__is_deleted=False, product__status="ACTIVE"
             )
-            .select_related("product", "product__brand")
-            .with_stock()[:16],
-            "price_lists": PriceList.choices,
-            "tax_modes": StoreSettings.TaxMode.choices,
-            "default_tax_mode": store.default_tax_mode,
+            .select_related("product", "product__brand", "product__category")
+            .with_stock()[:20],
+            "invoice_types": Invoice.InvoiceType.choices,
             "payment_modes": CustomerPayment.PaymentMode.choices,
             "pos_token": pos_token,
             "can_override_price": can_override_price,
@@ -155,17 +147,19 @@ class POSView(RoleRequiredMixin, View):
         posted_token = request.POST.get("pos_token", "").strip()
         used_tokens = request.session.get("used_pos_tokens", [])
         if posted_token and posted_token in used_tokens:
-            messages.warning(request, "This POS bill was already submitted.")
+            messages.warning(request, "This wholesale bill was already submitted.")
             return redirect("sales:pos")
 
         customer_id = request.POST.get("customer")
         location_id = request.POST.get("location")
-        price_list = request.POST.get("price_list") or PriceList.RETAIL
-        tax_mode = request.POST.get("tax_mode") or StoreSettings.get_settings().default_tax_mode
-        invoice_discount = money_round(request.POST.get("invoice_discount") or "0.00")
-        amount_paid = money_round(request.POST.get("amount_paid") or "0.00")
+        invoice_type = request.POST.get("invoice_type") or Invoice.InvoiceType.CASH
+        invoice_discount = money_round(request.POST.get("invoice_discount") or "0.000")
+        raw_paid = request.POST.get("amount_paid", "").strip()
+        amount_paid = money_round(raw_paid) if raw_paid != "" else None
         payment_mode = request.POST.get("payment_mode") or CustomerPayment.PaymentMode.CASH
         payment_ref = request.POST.get("payment_reference", "").strip()
+        received_by = request.POST.get("received_by", "").strip()
+        salesman_name = request.POST.get("salesman_name", "").strip()
         override_credit = bool(request.POST.get("override_credit_limit")) and request.user.has_any_role(
             User.Role.OWNER, User.Role.MANAGER
         )
@@ -199,9 +193,13 @@ class POSView(RoleRequiredMixin, View):
                 inv = create_invoice(
                     customer=customer,
                     location=location,
-                    price_list=price_list,
-                    tax_mode=tax_mode,
+                    invoice_type=invoice_type,
                     invoice_discount=invoice_discount,
+                    amount_paid=amount_paid,
+                    payment_mode=payment_mode,
+                    payment_reference=payment_ref,
+                    received_by=received_by,
+                    salesman_name=salesman_name,
                     items_data=items_data,
                     issue_now=True,
                     override_credit_limit=override_credit,
@@ -209,20 +207,10 @@ class POSView(RoleRequiredMixin, View):
                     user=request.user,
                     request=request,
                 )
-                if amount_paid > Decimal("0.00"):
-                    record_customer_payment(
-                        customer=customer,
-                        invoice=inv,
-                        amount=amount_paid,
-                        payment_mode=payment_mode,
-                        reference_no=payment_ref,
-                        user=request.user,
-                        request=request,
-                    )
             if posted_token:
                 used_tokens.append(posted_token)
                 request.session["used_pos_tokens"] = used_tokens[-20:]
-            messages.success(request, f"POS sale complete: Invoice {inv.invoice_number} issued.")
+            messages.success(request, f"Wholesale bill complete: {inv.get_invoice_type_display()} {inv.invoice_number} issued.")
             return redirect("invoicing:invoice_detail", pk=inv.pk)
         except (InsufficientStockError, CreditLimitExceededError, PermissionDenied, ValidationError, ValueError) as exc:
             messages.error(request, str(exc))

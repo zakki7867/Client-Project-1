@@ -1,16 +1,14 @@
 from django import forms
 from django.forms import formset_factory
-from apps.core.models import StoreLocation, StoreSettings
+from apps.core.models import StoreLocation
 from apps.customers.models import Customer
 from apps.inventory.models import ProductVariant
-from .models import PriceList, SalesReturn
+from .models import SalesReturn
 
 
 class SalesOrderForm(forms.Form):
     customer = forms.ModelChoiceField(queryset=Customer.objects.filter(is_active=True).order_by("name"))
     location = forms.ModelChoiceField(queryset=StoreLocation.objects.filter(is_active=True))
-    price_list = forms.ChoiceField(choices=PriceList.choices)
-    tax_mode = forms.ChoiceField(choices=StoreSettings.TaxMode.choices)
     order_date = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}))
     invoice_discount = forms.DecimalField(max_digits=13, decimal_places=3, min_value=0, initial=0, required=False)
     notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 2}))
@@ -22,13 +20,14 @@ class SalesLineItemForm(forms.Form):
         .select_related("product", "product__brand")
         .order_by("product__name", "size")
     )
-    quantity = forms.IntegerField(min_value=1, widget=forms.NumberInput(attrs={"min": "1", "placeholder": "1"}))
+    quantity = forms.IntegerField(min_value=1, label="Degen", widget=forms.NumberInput(attrs={"min": "1", "placeholder": "1"}))
     unit_price = forms.DecimalField(
         max_digits=13,
         decimal_places=3,
         min_value=0,
         required=False,
-        help_text="Leave blank to use price list rate.",
+        label="Price / Degen (KD)",
+        help_text="Leave blank to use wholesale selling price per Degen.",
     )
     discount_percent = forms.DecimalField(
         max_digits=5,

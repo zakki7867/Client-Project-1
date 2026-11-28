@@ -5,36 +5,46 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.urls import reverse
 
 from apps.audit.models import AuditLog
-from apps.core.models import StoreLocation, StoreSettings
+from apps.core.models import StoreLocation
 from apps.customers.models import Customer
 from apps.inventory.models import Brand, Category, Product, ProductVariant, StockMovement
 from apps.inventory.services import InsufficientStockError, record_stock_movement
 from apps.invoicing.models import Invoice
-from apps.invoicing.services import CreditLimitExceededError, cancel_invoice, create_invoice
-from apps.sales.models import PriceList, SalesReturn
-from apps.sales.services import convert_sales_order_to_invoice, create_sales_order, process_sales_exchange, process_sales_return
+from apps.invoicing.services import (
+    CreditLimitExceededError,
+    cancel_invoice,
+    create_credit_note,
+    create_invoice,
+    update_draft_invoice,
+)
+from apps.sales.models import SalesReturn
+from apps.sales.services import (
+    convert_sales_order_to_invoice,
+    create_sales_order,
+    process_sales_exchange,
+    process_sales_return,
+)
 
 
 @pytest.fixture
 def billing_setup(db, store_settings, owner_user):
-    cat = Category.objects.create(name="Formal")
+    cat = Category.objects.create(name="Men's Shoes")
     brand = Brand.objects.create(name="Marina Gold")
     product = Product.objects.create(
         name="Oxford Brogue",
+        style_code="HA-11",
         category=cat,
         brand=brand,
-        hsn_code="6403",
-        tax_rate=Decimal("12.00"),
+        units_per_degen=24,
     )
     variant = ProductVariant.objects.create(
         product=product,
-        size="42",
+        size="40-44",
         color="Black",
-        sku="MG-OX-42-BLK",
-        cost_price=Decimal("20.00"),
-        wholesale_price=Decimal("30.00"),
-        retail_price=Decimal("45.00"),
-        reorder_level=3,
+        sku="HA-11-BLK",
+        cost_price=Decimal("20.000"),
+        wholesale_price=Decimal("26.000"),
+        reorder_level=10,
     )
     record_stock_movement(
         variant=variant,
@@ -45,54 +55,55 @@ def billing_setup(db, store_settings, owner_user):
     )
     local_wholesale = Customer.objects.create(
         name="Salmiya Footwear Hub",
-        customer_type=Customer.CustomerType.WHOLESALE,
         phone="+96598200011",
         state_code="KW",
+        address="Salem Al Mubarak St, Salmiya",
         credit_limit=Decimal("500.000"),
         payment_terms_days=30,
     )
     interstate_wholesale = Customer.objects.create(
-        name="Hawalli / External Shoe Palace",
-        customer_type=Customer.CustomerType.WHOLESALE,
+        name="Hawalli Shoe Palace",
         phone="+96598110022",
-        state_code="SA",
+        state_code="HAWALLI",
         credit_limit=Decimal("0.000"),
     )
     return variant, local_wholesale, interstate_wholesale
 
 
 @pytest.mark.django_db
-def test_gst_split_cgst_sgst_vs_igst_and_fy_numbering(billing_setup, billing_user):
+def test_wholesale_no_tax_degen_billing_and_fy_numbering(billing_setup, billing_user):
     variant, local_cust, inter_cust = billing_setup
 
-    # Intra-state (KW == KW): 10 * 30.00 = 300.00, 12% GST => 6% CGST (18.00) + 6% SGST (18.00) = 336.00
+    # 10 Degen @ 26.000 KD = 260.000 KD (0 tax, 240 pairs)
     inv1 = create_invoice(
         customer=local_cust,
+        invoice_type=Invoice.InvoiceType.CREDIT,
         items_data=[{"variant": variant, "quantity": 10}],
         invoice_date=date(2026, 11, 20),
         user=billing_user,
     )
     assert inv1.invoice_number == "MS/2026-27/0001"
-    assert inv1.taxable_amount == Decimal("300.00")
-    assert inv1.cgst_total == Decimal("18.00")
-    assert inv1.sgst_total == Decimal("18.00")
-    assert inv1.igst_total == Decimal("0.00")
-    assert inv1.grand_total == Decimal("336.00")
+    assert inv1.subtotal == Decimal("260.000")
+    assert inv1.grand_total == Decimal("260.000")
+    assert inv1.items.first().pair_quantity == 240
+    assert inv1.items.first().model_no == "HA-11"
     assert variant.current_stock == 40
+    assert variant.current_pairs == 960
 
-    # Inter-state (SA != KW) with 10% discount in next FY (May 2027 -> 2027-28):
-    # 5 * 30.00 = 150.00, 10% disc = 15.00 => taxable 135.00, 12% IGST = 16.20 => total 151.20
+    # Cash invoice with 10% discount in next FY (May 2027 -> 2027-28):
+    # 5 Degen * 26.000 = 130.000, 10% disc = 13.000 => grand total 117.000, auto-paid
     inv2 = create_invoice(
         customer=inter_cust,
+        invoice_type=Invoice.InvoiceType.CASH,
         items_data=[{"variant": variant, "quantity": 5, "discount_percent": Decimal("10.00")}],
         invoice_date=date(2027, 5, 10),
         user=billing_user,
     )
     assert inv2.invoice_number == "MS/2027-28/0001"
-    assert inv2.cgst_total == Decimal("0.00")
-    assert inv2.sgst_total == Decimal("0.00")
-    assert inv2.igst_total == Decimal("16.20")
-    assert inv2.grand_total == Decimal("151.20")
+    assert inv2.grand_total == Decimal("117.000")
+    assert inv2.amount_paid == Decimal("117.000")
+    assert inv2.balance_due == Decimal("0.000")
+    assert inv2.status == Invoice.Status.PAID
     assert variant.current_stock == 35
 
 
@@ -100,16 +111,18 @@ def test_gst_split_cgst_sgst_vs_igst_and_fy_numbering(billing_setup, billing_use
 def test_credit_limit_enforcement_and_insufficient_stock(billing_setup, billing_user, manager_user):
     variant, local_cust, _ = billing_setup
 
-    # 20 * 30.00 + 12% = 672.00 > credit limit 500.00
+    # 20 Degen * 26.000 = 520.000 > credit limit 500.000
     with pytest.raises(CreditLimitExceededError):
         create_invoice(
             customer=local_cust,
+            invoice_type=Invoice.InvoiceType.CREDIT,
             items_data=[{"variant": variant, "quantity": 20}],
             user=billing_user,
         )
     # Manager override succeeds
     inv = create_invoice(
         customer=local_cust,
+        invoice_type=Invoice.InvoiceType.CREDIT,
         items_data=[{"variant": variant, "quantity": 20}],
         user=manager_user,
         override_credit_limit=True,
@@ -117,7 +130,7 @@ def test_credit_limit_enforcement_and_insufficient_stock(billing_setup, billing_
     assert inv.status == Invoice.Status.ISSUED
     assert variant.current_stock == 30
 
-    # Exceeds remaining stock (30)
+    # Exceeds remaining stock (30 Degen)
     with pytest.raises(InsufficientStockError):
         create_invoice(
             customer=local_cust,
@@ -128,34 +141,33 @@ def test_credit_limit_enforcement_and_insufficient_stock(billing_setup, billing_
 
 
 @pytest.mark.django_db
-def test_issued_invoice_cannot_be_deleted_cancel_and_return_restore_stock(billing_setup, billing_user, manager_user):
+def test_issued_invoice_immutability_draft_edit_cancel_and_return_restore_stock(billing_setup, billing_user, manager_user):
     variant, local_cust, _ = billing_setup
     so = create_sales_order(
         customer=local_cust,
-        price_list=PriceList.RETAIL,
         items_data=[{"variant": variant, "quantity": 4}],
         user=billing_user,
     )
     inv = convert_sales_order_to_invoice(sales_order=so, user=billing_user)
-    assert inv.grand_total == Decimal("201.60")  # 4 * 45 = 180 + 12% (21.60)
+    assert inv.grand_total == Decimal("104.000")  # 4 * 26.000
     assert variant.current_stock == 46
 
     with pytest.raises(ValidationError):
         inv.delete()
 
-    # Sales return of 1 unit restores stock & issues CreditNote
+    # Sales return of 1 Degen restores stock & issues CreditNote
     sr = process_sales_return(
         invoice=inv,
         items_data=[{"variant": variant, "quantity": 1}],
         user=billing_user,
-        reason="Size mismatch",
+        reason="Carton mismatch",
     )
-    assert sr.total_amount == Decimal("50.40")
+    assert sr.total_amount == Decimal("26.000")
     assert variant.current_stock == 47
     inv.refresh_from_db()
-    assert inv.balance_due == Decimal("151.20")
+    assert inv.balance_due == Decimal("78.000")
 
-    # Separate invoice cancel restores full stock and logs audit
+    # Separate invoice cancel restores full stock via CANCELLED_INVOICE and logs audit
     inv2 = create_invoice(
         customer=local_cust,
         items_data=[{"variant": variant, "quantity": 2}],
@@ -166,25 +178,44 @@ def test_issued_invoice_cannot_be_deleted_cancel_and_return_restore_stock(billin
     inv2.refresh_from_db()
     assert inv2.status == Invoice.Status.CANCELLED
     assert variant.current_stock == 47
+    assert StockMovement.objects.filter(
+        reference=f"CANCEL:{inv2.invoice_number}",
+        movement_type=StockMovement.MovementType.CANCELLED_INVOICE,
+    ).exists()
     assert AuditLog.objects.filter(model_name="Invoice", action=AuditLog.Action.CANCEL).exists()
+
+    # Draft invoice can be edited & recalculated before issuing
+    draft = create_invoice(
+        customer=local_cust,
+        items_data=[{"variant": variant, "quantity": 2}],
+        issue_now=False,
+        user=billing_user,
+    )
+    assert draft.grand_total == Decimal("52.000")
+    update_draft_invoice(
+        invoice=draft,
+        items_data=[{"variant": variant, "quantity": 3}],
+        user=billing_user,
+    )
+    draft.refresh_from_db()
+    assert draft.grand_total == Decimal("78.000")
 
 
 @pytest.mark.django_db
-def test_sales_invoicing_role_permissions_and_print_whatsapp(client, api_client, billing_setup, billing_user, storekeeper_user):
+def test_sales_invoicing_role_permissions_blueprint_print_and_whatsapp(client, api_client, billing_setup, billing_user, storekeeper_user):
     variant, local_cust, _ = billing_setup
 
-    # Storekeeper blocked from customers, sales, invoicing
     client.force_login(storekeeper_user)
     assert client.get(reverse("customers:customer_list")).status_code == 403
     assert client.get(reverse("sales:order_list")).status_code == 403
     assert client.get(reverse("invoicing:invoice_list")).status_code == 403
 
-    # Billing staff can access and create via API, cannot cancel
     api_client.force_authenticate(user=billing_user)
     resp = api_client.post(
         "/api/v1/invoicing/invoices/",
         {
             "customer": local_cust.pk,
+            "invoice_type": "CREDIT",
             "items": [{"variant": variant.pk, "quantity": 2}],
         },
         format="json",
@@ -198,59 +229,58 @@ def test_sales_invoicing_role_permissions_and_print_whatsapp(client, api_client,
     client.force_login(billing_user)
     print_resp = client.get(reverse("invoicing:invoice_print", kwargs={"pk": inv_id}))
     assert print_resp.status_code == 200
+    print_html = print_resp.content.decode()
+    assert "Wholesale Footwear Trading" in print_html
+    assert "Received the above goods in good condition" in print_html
+    assert "Customer Signature" in print_html
+    assert "Fifty-Two Kuwaiti Dinars Only" in print_html
+    assert "Tax" not in print_html
+
     detail_resp = client.get(reverse("invoicing:invoice_detail", kwargs={"pk": inv_id}))
     assert detail_resp.status_code == 200
     assert "https://wa.me/96598200011" in detail_resp.content.decode()
 
 
 @pytest.mark.django_db
-def test_gst_inclusive_custom_price_permission_damaged_return_and_exchange(client, billing_setup, billing_user, manager_user):
+def test_custom_price_permission_damaged_return_exchange_and_pos_checkout(client, billing_setup, billing_user, manager_user):
     variant, local_cust, _ = billing_setup
 
-    # 1. GST-inclusive pricing: custom unit_price = 112.00 (12% GST included) -> taxable 100.00, CGST 6.00, SGST 6.00, total 112.00
     with pytest.raises(PermissionDenied):
         create_invoice(
             customer=local_cust,
-            items_data=[{"variant": variant, "quantity": 1, "unit_price": Decimal("112.00")}],
-            tax_mode=StoreSettings.TaxMode.INCLUSIVE,
+            items_data=[{"variant": variant, "quantity": 1, "unit_price": Decimal("30.000")}],
             enforce_price_permission=True,
             user=billing_user,
         )
 
     inv = create_invoice(
         customer=local_cust,
-        items_data=[{"variant": variant, "quantity": 2, "unit_price": Decimal("112.00")}],
-        tax_mode=StoreSettings.TaxMode.INCLUSIVE,
+        items_data=[{"variant": variant, "quantity": 2, "unit_price": Decimal("27.000")}],
         enforce_price_permission=True,
         user=manager_user,
     )
-    assert inv.taxable_amount == Decimal("200.00")
-    assert inv.cgst_total == Decimal("12.00")
-    assert inv.sgst_total == Decimal("12.00")
-    assert inv.grand_total == Decimal("224.00")
+    assert inv.grand_total == Decimal("54.000")
     assert variant.current_stock == 48
 
-    # 2. Damaged return of 1 unit + refund 112.00 -> salable stock remains 48 (SALE_RETURN +1 then DAMAGE -1)
+    # Damaged return of 1 Degen + refund 27.000 -> salable stock remains 48 (SALE_RETURN +1 then DAMAGE -1)
     sr = process_sales_return(
         invoice=inv,
         items_data=[{"variant": variant, "quantity": 1}],
         condition=SalesReturn.Condition.DAMAGED,
-        refund_amount=Decimal("112.00"),
+        refund_amount=Decimal("27.000"),
         refund_mode="CASH",
         user=manager_user,
     )
     assert variant.current_stock == 48
-    assert sr.refund_amount == Decimal("112.00")
+    assert sr.refund_amount == Decimal("27.000")
 
-    # 3. Exchange remaining 1 unit for another variant
     replacement = ProductVariant.objects.create(
         product=variant.product,
-        size="43",
-        color="Black",
-        sku="MG-OX-43-BLK",
-        cost_price=Decimal("20.00"),
-        wholesale_price=Decimal("30.00"),
-        retail_price=Decimal("45.00"),
+        size="41-45",
+        color="Brown",
+        sku="HA-11-BRN",
+        cost_price=Decimal("20.000"),
+        wholesale_price=Decimal("26.000"),
     )
     record_stock_movement(variant=replacement, movement_type=StockMovement.MovementType.PURCHASE, quantity=10, user=manager_user)
 
@@ -259,26 +289,24 @@ def test_gst_inclusive_custom_price_permission_damaged_return_and_exchange(clien
         return_items=[{"variant": variant, "quantity": 1}],
         replacement_items=[{"variant": replacement, "quantity": 1}],
         user=manager_user,
-        reason="Size 42 -> 43",
+        reason="Color swap",
     )
     assert variant.current_stock == 49
     assert replacement.current_stock == 9
     assert ex.replacement_invoice.status == Invoice.Status.ISSUED
 
-    # 4. POS endpoint checkout
+    # Wholesale POS Cash Invoice checkout
     client.force_login(billing_user)
     assert client.get(reverse("sales:pos")).status_code == 200
-    assert client.get(reverse("sales:pos_search") + "?q=MG-OX-43").status_code == 200
+    assert client.get(reverse("sales:pos_search") + "?q=HA-11-BRN").status_code == 200
     loc = StoreLocation.get_default()
     pos_resp = client.post(
         reverse("sales:pos"),
         {
             "customer": local_cust.pk,
             "location": loc.pk,
-            "price_list": PriceList.RETAIL,
-            "tax_mode": StoreSettings.TaxMode.EXCLUSIVE,
-            "invoice_discount": "0.00",
-            "amount_paid": "50.00",
+            "invoice_type": Invoice.InvoiceType.CASH,
+            "invoice_discount": "0.000",
             "payment_mode": "KNET",
             "variant_id": [str(replacement.pk)],
             "qty": ["1"],
@@ -291,46 +319,36 @@ def test_gst_inclusive_custom_price_permission_damaged_return_and_exchange(clien
 
 
 @pytest.mark.django_db
-def test_invoice_discount_gst_reconciliation_api_price_guard_and_pos_idempotency(
+def test_invoice_discount_api_price_guard_and_pos_idempotency(
     client, api_client, billing_setup, billing_user, manager_user
 ):
     variant, local_cust, _ = billing_setup
 
-    # 1. Invoice-level discount reduces taxable value and GST proportionally:
-    # 10 * 30 = 300.00 gross, invoice_discount = 50.00 -> taxable = 250.00, 12% GST = 15.00 CGST + 15.00 SGST, total = 280.00
+    # 10 Degen * 26.000 = 260.000 gross, invoice_discount = 50.000 -> grand_total = 210.000
     inv = create_invoice(
         customer=local_cust,
         items_data=[{"variant": variant, "quantity": 10}],
-        invoice_discount=Decimal("50.00"),
+        invoice_discount=Decimal("50.000"),
         user=manager_user,
     )
-    assert inv.taxable_amount == Decimal("250.00")
-    assert inv.cgst_total == Decimal("15.00")
-    assert inv.sgst_total == Decimal("15.00")
-    assert inv.grand_total == Decimal("280.00")
-    item = inv.items.first()
-    assert item.taxable_value == inv.taxable_amount
-    assert item.line_total == inv.grand_total
+    assert inv.grand_total == Decimal("210.000")
+    assert inv.items.first().line_total == inv.grand_total
 
-    # 2. Credit note cannot exceed invoice grand total
-    from apps.invoicing.services import create_credit_note
     with pytest.raises(ValidationError):
         create_credit_note(
             invoice=inv,
-            items_data=[{"variant": variant, "quantity": 12, "unit_price": Decimal("30.00")}],
+            items_data=[{"variant": variant, "quantity": 12, "unit_price": Decimal("26.000")}],
             user=manager_user,
         )
 
-    # 3. API enforces custom price permission for billing staff
     api_client.force_authenticate(user=billing_user)
     resp = api_client.post(
         "/api/v1/invoicing/invoices/",
-        {"customer": local_cust.pk, "items": [{"variant": variant.pk, "quantity": 1, "unit_price": "5.00"}]},
+        {"customer": local_cust.pk, "items": [{"variant": variant.pk, "quantity": 1, "unit_price": "5.000"}]},
         format="json",
     )
     assert resp.status_code == 403
 
-    # 4. POS double-submit protection with pos_token
     client.force_login(billing_user)
     get_resp = client.get(reverse("sales:pos"))
     token = get_resp.context["pos_token"]
@@ -339,10 +357,9 @@ def test_invoice_discount_gst_reconciliation_api_price_guard_and_pos_idempotency
         "pos_token": token,
         "customer": local_cust.pk,
         "location": loc.pk,
-        "price_list": PriceList.WHOLESALE,
-        "tax_mode": StoreSettings.TaxMode.EXCLUSIVE,
-        "invoice_discount": "0.00",
-        "amount_paid": "0.00",
+        "invoice_type": Invoice.InvoiceType.CREDIT,
+        "invoice_discount": "0.000",
+        "amount_paid": "0.000",
         "payment_mode": "CASH",
         "variant_id": [str(variant.pk)],
         "qty": ["1"],

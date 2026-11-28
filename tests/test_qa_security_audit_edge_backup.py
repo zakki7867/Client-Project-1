@@ -26,13 +26,13 @@ from apps.reports.services import report_stock
 def rbac_world(db, owner_user):
     cat = Category.objects.create(name="RBAC Shoes")
     brand = Brand.objects.create(name="RBAC Brand")
-    prod = Product.objects.create(name="RBAC Loafer", category=cat, brand=brand, hsn_code="6403", tax_rate=Decimal("12.00"))
+    prod = Product.objects.create(name="RBAC Loafer", style_code="RBAC-8", category=cat, brand=brand)
     var = ProductVariant.objects.create(
         product=prod, size="8", color="Tan", sku="RBAC-8-TAN",
-        cost_price=Decimal("400.00"), wholesale_price=Decimal("700.00"), retail_price=Decimal("999.00"),
+        cost_price=Decimal("400.00"), wholesale_price=Decimal("700.00"),
     )
     record_stock_movement(variant=var, movement_type=StockMovement.MovementType.OPENING_STOCK, quantity=20, user=owner_user)
-    cust = Customer.objects.create(name="RBAC Customer", customer_type=Customer.CustomerType.WHOLESALE, phone="+96590008888", state_code="KW")
+    cust = Customer.objects.create(name="RBAC Customer", phone="+96590008888", state_code="KW")
     sup = Supplier.objects.create(name="RBAC Supplier", phone="9000077777")
     inv = create_invoice(customer=cust, items_data=[{"variant": var, "quantity": 2}], user=owner_user, issue_now=True)
     pay = record_customer_payment(customer=cust, invoice=inv, amount=Decimal("200.00"), payment_mode="CASH", user=owner_user)
@@ -99,17 +99,17 @@ def test_phase13_role_matrix_direct_urls_and_api(db, client, api_client, owner_u
     resp_sk_html = client.get(reverse("inventory:product_detail", args=[rbac_world["prod"].pk]))
     assert "400.00" in resp_sk_html.content.decode()
 
-    # Dashboard privacy: Billing Staff must NOT see Gross Profit, Supplier Payables, or Cost Stock Value
+    # Dashboard privacy: Billing Staff must NOT see Gross Profit, Upcoming Supplier Payments, or Cash & Bank
     client.force_login(billing_user)
     dash_bill = client.get(reverse("dashboard:home")).content.decode()
-    assert "Gross Profit Estimate" not in dash_bill
-    assert "Supplier Payables" not in dash_bill
-    assert "Actual Cash & Bank" not in dash_bill
+    assert "Gross Profit" not in dash_bill
+    assert "Upcoming Supplier Payments" not in dash_bill
+    assert "Cash & Bank" not in dash_bill
 
     client.force_login(owner_user)
     dash_owner = client.get(reverse("dashboard:home")).content.decode()
-    assert "Gross Profit Estimate" in dash_owner
-    assert "Supplier Payables" in dash_owner
+    assert "Gross Profit" in dash_owner
+    assert "Upcoming Supplier Payments" in dash_owner
 
 
 # ---------------------------------------------------------------------------
@@ -262,4 +262,4 @@ def test_phase18_isolated_backup_and_restore_roundtrip(db, owner_user, tmp_path,
     assert sup.outstanding_balance == expected_sup_bal
     assert get_profit_and_loss() == expected_pnl
     _, _, stock_rows = report_stock()
-    assert any(r[0] == "RBAC-8-TAN" and r[6] == expected_stock for r in stock_rows)
+    assert any(r[1] == "RBAC-8-TAN" and r[5] == expected_stock for r in stock_rows)

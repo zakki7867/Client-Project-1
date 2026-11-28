@@ -120,7 +120,6 @@ class PurchaseOrderCreateView(RoleRequiredMixin, View):
                     "quantity_ordered": f.cleaned_data["quantity"],
                     "unit_cost": f.cleaned_data["unit_cost"],
                     "discount_amount": f.cleaned_data.get("discount_amount") or 0,
-                    "tax_rate": f.cleaned_data.get("tax_rate") or 0,
                 }
                 for f in formset
                 if f.cleaned_data
@@ -184,7 +183,6 @@ class GoodsReceiptCreateView(RoleRequiredMixin, View):
                     "quantity": it.quantity_ordered,
                     "unit_cost": it.unit_cost,
                     "discount_amount": it.discount_amount,
-                    "tax_rate": it.tax_rate,
                 }
                 for it in po.items.all()
             ]
@@ -204,7 +202,6 @@ class GoodsReceiptCreateView(RoleRequiredMixin, View):
                     "missing_quantity": f.cleaned_data.get("missing_quantity") or 0,
                     "unit_cost": f.cleaned_data["unit_cost"],
                     "discount_amount": f.cleaned_data.get("discount_amount") or 0,
-                    "tax_rate": f.cleaned_data.get("tax_rate") or 0,
                 }
                 for f in formset
                 if f.cleaned_data

@@ -22,9 +22,10 @@ function posGetActiveRow() {
   return rows.length ? rows[rows.length - 1] : null;
 }
 
-function posAddItem(variantId, sku, label, stock, wholesalePrice, retailPrice) {
+function posAddItem(variantId, sku, label, stock, unitsPerDegen, wholesalePrice) {
   const body = document.getElementById("pos-cart-body");
   const existing = document.getElementById(`pos-row-${variantId}`);
+  const upd = Math.max(parseInt(unitsPerDegen || "24", 10), 1);
   if (existing) {
     const qtyInput = existing.querySelector('input[name="qty"]');
     qtyInput.value = parseInt(qtyInput.value || "1", 10) + 1;
@@ -32,27 +33,25 @@ function posAddItem(variantId, sku, label, stock, wholesalePrice, retailPrice) {
     posRecalc();
     return;
   }
-  const priceList = document.getElementById("pos-price-list").value;
-  const unitPrice = priceList === "WHOLESALE" ? wholesalePrice : retailPrice;
   const canEditPrice = document.getElementById("pos-form")?.dataset.canEditPrice === "1";
   const stockLabel = document.getElementById("pos-form")?.dataset.labelStock || "Stock";
   const readonlyAttr = canEditPrice ? "" : "readonly";
   const tr = document.createElement("tr");
   tr.id = `pos-row-${variantId}`;
-  tr.dataset.wholesale = wholesalePrice;
-  tr.dataset.retail = retailPrice;
+  tr.dataset.unitsPerDegen = String(upd);
   tr.className = "border-b border-slate-100 cursor-pointer";
   tr.addEventListener("click", () => posSetActiveRow(tr));
   tr.innerHTML = `
     <td class="p-2 text-xs">
       <input type="hidden" name="variant_id" value="${variantId}" />
       <div class="font-semibold text-slate-900">${label}</div>
-      <div class="font-mono text-slate-400">${sku} &middot; ${stockLabel}: ${stock}</div>
+      <div class="font-mono text-slate-400">${sku} &middot; ${stockLabel}: ${stock} Degen (${upd} pairs/degen)</div>
     </td>
+    <td class="p-2 text-right font-mono text-xs text-slate-600 pos-pairs-cell">${upd}</td>
     <td class="p-2 w-20"><input type="number" name="qty" min="1" value="1" onfocus="posSetActiveRow(this.closest('tr'))" oninput="posRecalc()" /></td>
-    <td class="p-2 w-28"><input type="number" step="0.001" min="0" name="unit_price" value="${unitPrice}" ${readonlyAttr} onfocus="posSetActiveRow(this.closest('tr'))" oninput="posRecalc()" /></td>
+    <td class="p-2 w-28"><input type="number" step="0.001" min="0" name="unit_price" value="${wholesalePrice}" ${readonlyAttr} onfocus="posSetActiveRow(this.closest('tr'))" oninput="posRecalc()" /></td>
     <td class="p-2 w-20"><input type="number" step="0.01" min="0" max="100" name="discount_percent" value="0" onfocus="posSetActiveRow(this.closest('tr'))" oninput="posRecalc()" /></td>
-    <td class="p-2 text-right font-semibold pos-line-total">${unitPrice}</td>
+    <td class="p-2 text-right font-semibold pos-line-total">${wholesalePrice}</td>
     <td class="p-2 text-right"><button type="button" onclick="event.stopPropagation(); posRemoveRow(this.closest('tr'));" class="text-rose-600 font-bold text-xs">✕</button></td>
   `;
   body.appendChild(tr);
@@ -87,7 +86,7 @@ function posResetBill() {
   posActiveRowId = null;
   const disc = document.getElementById("pos-inv-disc");
   if (disc) disc.value = "0.000";
-  const paid = document.querySelector('#pos-form input[name="amount_paid"]');
+  const paid = document.getElementById("pos-amount-paid");
   if (paid) paid.value = "0.000";
   const ref = document.querySelector('#pos-form input[name="payment_reference"]');
   if (ref) ref.value = "";
@@ -132,32 +131,33 @@ function posTryQuickAddMatch(query) {
   return true;
 }
 
-function posSwitchPriceList() {
-  const priceList = document.getElementById("pos-price-list").value;
-  document.querySelectorAll("#pos-cart-body tr").forEach((tr) => {
-    const priceInput = tr.querySelector('input[name="unit_price"]');
-    if (priceInput) {
-      priceInput.value = priceList === "WHOLESALE" ? tr.dataset.wholesale : tr.dataset.retail;
-    }
-  });
-  posRecalc();
+function posSyncInvoiceType() {
+  const typeEl = document.getElementById("pos-invoice-type");
+  const paidEl = document.getElementById("pos-amount-paid");
+  const totalEl = document.getElementById("pos-est-total");
+  if (!typeEl || !paidEl || !totalEl) return;
+  if (typeEl.value === "CASH") {
+    paidEl.value = totalEl.textContent || "0.000";
+  } else {
+    paidEl.value = "0.000";
+  }
+  posUpdateBalance();
 }
 
-function posSyncCustomerType(selectEl) {
-  const opt = selectEl.options[selectEl.selectedIndex];
-  if (!opt) return;
-  const ctype = opt.dataset.type;
-  const pl = document.getElementById("pos-price-list");
-  if (pl && (ctype === "WHOLESALE" || ctype === "RETAIL")) {
-    pl.value = ctype;
-    posSwitchPriceList();
-  }
+function posUpdateBalance() {
+  const total = parseFloat(document.getElementById("pos-est-total")?.textContent || "0");
+  const paid = parseFloat(document.getElementById("pos-amount-paid")?.value || "0");
+  const balEl = document.getElementById("pos-balance-due");
+  if (balEl) balEl.textContent = Math.max(total - paid, 0).toFixed(3);
 }
 
 function posRecalc() {
   let total = 0;
   document.querySelectorAll("#pos-cart-body tr").forEach((tr) => {
     const qty = parseFloat(tr.querySelector('input[name="qty"]')?.value || "0");
+    const upd = parseInt(tr.dataset.unitsPerDegen || "24", 10);
+    const pairsCell = tr.querySelector(".pos-pairs-cell");
+    if (pairsCell) pairsCell.textContent = String(Math.round(qty) * upd);
     const price = parseFloat(tr.querySelector('input[name="unit_price"]')?.value || "0");
     const discPct = parseFloat(tr.querySelector('input[name="discount_percent"]')?.value || "0");
     const net = qty * price * (1 - discPct / 100);
@@ -168,25 +168,75 @@ function posRecalc() {
   const finalNet = Math.max(total - invDisc, 0);
   const el = document.getElementById("pos-est-total");
   if (el) el.textContent = finalNet.toFixed(3);
+  const typeEl = document.getElementById("pos-invoice-type");
+  const paidEl = document.getElementById("pos-amount-paid");
+  if (typeEl && paidEl && typeEl.value === "CASH") {
+    paidEl.value = finalNet.toFixed(3);
+  }
+  posUpdateBalance();
 }
 
 function posHandleSubmit(form) {
   const rows = document.querySelectorAll("#pos-cart-body tr");
   if (rows.length === 0) {
-    alert(form.dataset.msgEmpty || "Please add at least one shoe variant to the bill.");
+    alert(form.dataset.msgEmpty || "Please add at least one wholesale product to the bill.");
     return false;
   }
   const btn = document.getElementById("pos-submit-btn");
   if (btn) {
     btn.disabled = true;
-    btn.textContent = form.dataset.msgProcessing || "Processing...";
+    btn.textContent = form.dataset.msgProcessing || "Issuing Invoice...";
   }
   return true;
 }
 
+function posOpenCustomerModal() {
+  const modal = document.getElementById("pos-customer-modal");
+  if (modal) modal.classList.remove("hidden");
+}
+
+function posCloseCustomerModal() {
+  const modal = document.getElementById("pos-customer-modal");
+  if (modal) modal.classList.add("hidden");
+}
+
+async function posQuickAddCustomer(form) {
+  const errEl = document.getElementById("pos-quick-customer-err");
+  if (errEl) errEl.classList.add("hidden");
+  try {
+    const resp = await fetch(form.dataset.url, {
+      method: "POST",
+      body: new FormData(form),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      if (errEl) {
+        errEl.textContent = data.error || "Unable to add customer.";
+        errEl.classList.remove("hidden");
+      }
+      return false;
+    }
+    const sel = document.getElementById("pos-customer-select");
+    if (sel) {
+      const opt = document.createElement("option");
+      opt.value = data.id;
+      opt.textContent = `${data.name} (${data.phone})`;
+      opt.selected = true;
+      sel.appendChild(opt);
+    }
+    form.reset();
+    posCloseCustomerModal();
+  } catch (e) {
+    if (errEl) {
+      errEl.textContent = "Network error adding customer.";
+      errEl.classList.remove("hidden");
+    }
+  }
+  return false;
+}
+
 document.addEventListener("DOMContentLoaded", () => {
-  const customerSelect = document.querySelector('#pos-form select[name="customer"]');
-  if (customerSelect) posSyncCustomerType(customerSelect);
+  posSyncInvoiceType();
 
   const searchInput = document.getElementById("pos-search-input");
   const resultsEl = document.getElementById("pos-search-results");
@@ -196,7 +246,6 @@ document.addEventListener("DOMContentLoaded", () => {
       e.preventDefault();
       const q = searchInput.value.trim();
       if (!q) return;
-      // If results already match barcode/SKU, add immediately; otherwise trigger immediate HTMX search and add on swap.
       const exactInDom = Array.from(resultsEl.querySelectorAll(".pos-result-item")).find(
         (btn) =>
           (btn.dataset.barcode || "").trim().toLowerCase() === q.toLowerCase() ||

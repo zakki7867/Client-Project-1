@@ -79,7 +79,7 @@ def test_wsgi_graceful_503_when_runtime_secret_key_missing_or_session_db_down():
     assert "503 Service Unavailable True" in r.stdout
 
     asgi_code = (
-        "import asyncio, environ\n"
+        "import environ\n"
         "environ.Env.read_env = lambda *a, **k: None\n"
         "import config.asgi\n"
         "msgs = []\n"
@@ -87,7 +87,10 @@ def test_wsgi_graceful_503_when_runtime_secret_key_missing_or_session_db_down():
         "  async def recv(): return {'type': 'http.request', 'body': b''}\n"
         "  async def send(m): msgs.append(m)\n"
         "  await config.asgi.app({'type': 'http', 'method': 'GET', 'path': '/'}, recv, send)\n"
-        "asyncio.run(run())\n"
+        "coro = run()\n"
+        "try:\n"
+        "  while True: coro.send(None)\n"
+        "except StopIteration: pass\n"
         "print(msgs[0]['status'], 'SECRET_KEY' in msgs[1]['body'].decode())\n"
     )
     r_asgi = subprocess.run([sys.executable, "-c", asgi_code], env=env, capture_output=True, text=True)

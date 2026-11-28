@@ -10,11 +10,11 @@ from django.urls import reverse
 from PIL import Image
 
 from apps.core.models import StoreLocation, StoreSettings
-from apps.core.utils import money_round
+from apps.core.utils import amount_in_words_kwd, kd_fils_parts
 from apps.core.validators import validate_image_upload, validate_receipt_upload
 from apps.customers.models import Customer
 from apps.inventory.models import Brand, Category, Product, ProductVariant
-from apps.invoicing.services import calculate_gst_line, create_invoice
+from apps.invoicing.services import create_invoice
 
 
 def test_upload_validators_reject_invalid_files():
@@ -52,38 +52,31 @@ def test_store_location_owner_only(client, owner_user, manager_user):
 
 
 @pytest.mark.django_db
-def test_kuwait_cleanup_kwd_3_decimals_and_tax_registration_no(owner_user):
+def test_kuwait_wholesale_no_tax_kwd_3_decimals_and_words(owner_user):
     assert not hasattr(StoreSettings, "gstin")
-    assert hasattr(StoreSettings, "tax_registration_no")
+    assert not hasattr(StoreSettings, "tax_registration_no")
+    assert not hasattr(StoreSettings, "default_tax_mode")
     assert not hasattr(settings, "DEFAULT_STATE_CODE")
 
-    store = StoreSettings.get_settings()
-    store.tax_registration_no = "KW-CR-551100"
-    store.save()
-    assert StoreSettings.get_settings().tax_registration_no == "KW-CR-551100"
-
-    percentage_fields = {"tax_rate", "gst_rate", "discount_percent"}
     for model in django_apps.get_models():
         if not model._meta.app_label.startswith(("core", "customers", "expenses", "inventory", "invoicing", "payments", "purchases", "sales")):
             continue
         for field in model._meta.fields:
-            if isinstance(field, models.DecimalField) and field.name not in percentage_fields:
+            if isinstance(field, models.DecimalField) and field.name != "discount_percent":
                 assert field.decimal_places == 3, f"{model.__name__}.{field.name} must have decimal_places=3"
 
-    # Decimal arithmetic + 0.001 KWD invoice rounding
     cat = Category.objects.create(name="KWD Test")
     brand = Brand.objects.create(name="KWD Brand")
-    prod = Product.objects.create(name="KWD Shoe", category=cat, brand=brand, tax_rate=Decimal("5.00"))
+    prod = Product.objects.create(name="Men's Shoes", style_code="HA-11", category=cat, brand=brand, units_per_degen=24)
     var = ProductVariant.objects.create(
         product=prod,
-        size="42",
+        size="40-44",
         color="Black",
-        sku="KWD-42-BLK",
-        cost_price=Decimal("5.125"),
-        wholesale_price=Decimal("9.335"),
-        retail_price=Decimal("12.345"),
+        sku="HA-11-BLK",
+        cost_price=Decimal("20.000"),
+        wholesale_price=Decimal("26.000"),
     )
-    cust = Customer.objects.create(name="KWD Buyer", phone="+96550009999", customer_type=Customer.CustomerType.RETAIL)
+    cust = Customer.objects.create(name="KWD Wholesale Buyer", phone="+96550009999")
     loc = StoreLocation.get_default()
     from apps.inventory.models import StockMovement
     from apps.inventory.services import record_stock_movement
@@ -97,16 +90,13 @@ def test_kuwait_cleanup_kwd_3_decimals_and_tax_registration_no(owner_user):
     inv = create_invoice(
         customer=cust,
         location=loc,
-        items_data=[{"variant": var, "quantity": 3, "unit_price": Decimal("12.345"), "discount_percent": Decimal("3.33")}],
+        items_data=[{"variant": var, "quantity": 2}],
         user=owner_user,
     )
     assert isinstance(inv.grand_total, Decimal)
+    assert inv.grand_total == Decimal("52.000")
     assert inv.grand_total.as_tuple().exponent == -3
-    taxable, cgst, sgst, igst, total = calculate_gst_line(
-        gross_after_discount=Decimal("10.005"),
-        tax_rate=Decimal("5.00"),
-        place_of_supply_state="KW",
-        store_state="KW",
-    )
-    assert total == money_round(taxable + cgst + sgst + igst)
-    assert total.as_tuple().exponent == -3
+    assert inv.items.first().pair_quantity == 48
+    assert amount_in_words_kwd(Decimal("268.000")) == "Two Hundred and Sixty-Eight Kuwaiti Dinars Only"
+    assert amount_in_words_kwd(Decimal("52.250")) == "Fifty-Two Kuwaiti Dinars and Two Hundred and Fifty Fils Only"
+    assert kd_fils_parts(Decimal("268.000")) == ("268", "000")

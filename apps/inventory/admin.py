@@ -12,9 +12,9 @@ admin.site.register(StockCount)
 
 @admin.register(StockMovement)
 class StockMovementAdmin(admin.ModelAdmin):
-    list_display = ("created_at", "location", "variant", "movement_type", "signed_quantity", "reference", "user")
+    list_display = ("created_at", "location", "variant", "movement_type", "signed_quantity", "previous_stock", "new_stock", "reference", "user")
     list_filter = ("movement_type", "location")
-    readonly_fields = ("variant", "location", "movement_type", "direction", "quantity", "signed_quantity", "reference", "reason", "notes", "user", "created_at")
+    readonly_fields = ("variant", "location", "movement_type", "direction", "quantity", "signed_quantity", "previous_stock", "new_stock", "reference", "reason", "notes", "user", "created_at")
 
     def has_add_permission(self, request):
         return False

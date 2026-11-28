@@ -7,11 +7,9 @@ class CustomerForm(forms.ModelForm):
         model = Customer
         fields = [
             "name",
-            "customer_type",
             "phone",
             "whatsapp_number",
             "email",
-            "gstin",
             "state_code",
             "city",
             "address",

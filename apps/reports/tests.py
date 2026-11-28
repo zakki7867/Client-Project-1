@@ -9,7 +9,7 @@ from apps.inventory.models import StockBalance, StockMovement
 
 
 @pytest.mark.django_db
-def test_seed_data_all_23_reports_exports_dashboard_and_stock_balance_consistency(client):
+def test_seed_data_all_reports_exports_dashboard_and_stock_balance_consistency(client):
     with override_settings(DEBUG=True):
         call_command("seed_data")
 
@@ -29,16 +29,17 @@ def test_seed_data_all_23_reports_exports_dashboard_and_stock_balance_consistenc
     client.force_login(owner)
     dash = client.get(reverse("dashboard:home"))
     assert dash.status_code == 200
-    assert "Today's Sales" in dash.content.decode()
+    assert "Today's Wholesale Sales" in dash.content.decode()
     assert "Gross Profit Estimate" in dash.content.decode()
 
     all_keys = [
-        "stock", "stock_by_size", "stock_by_color", "stock_by_location",
-        "low_stock", "stock_movements", "damaged_stock", "slow_moving",
-        "daily_sales", "monthly_sales", "sales_by_product", "sales_by_category",
-        "sales_by_brand", "wholesale_vs_retail", "sales_by_customer", "top_customers",
-        "pending_payments", "customer_aging", "supplier_outstanding", "supplier_aging",
-        "expenses", "profit", "gst_summary",
+        "sales_report", "daily_sales", "monthly_sales", "invoice_history",
+        "cash_sales", "credit_sales", "sales_by_product", "sales_by_category",
+        "sales_by_brand", "sales_by_customer", "top_customers",
+        "stock", "low_stock", "out_of_stock", "stock_movements",
+        "stock_by_size", "stock_by_color", "stock_by_location", "damaged_stock",
+        "slow_moving", "pending_payments", "customer_aging",
+        "supplier_outstanding", "supplier_aging", "expenses", "profit",
     ]
     for key in all_keys:
         assert client.get(reverse("reports:detail", kwargs={"report_key": key})).status_code == 200

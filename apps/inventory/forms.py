@@ -25,9 +25,7 @@ class ProductForm(forms.ModelForm):
             "category",
             "brand",
             "gender",
-            "hsn_code",
-            "tax_rate",
-            "unit",
+            "units_per_degen",
             "image",
             "status",
             "description",
@@ -35,6 +33,40 @@ class ProductForm(forms.ModelForm):
         widgets = {
             "description": forms.Textarea(attrs={"rows": 2}),
         }
+
+
+class ProductCreateForm(ProductForm):
+    """Combined product + optional initial wholesale carton/SKU & opening stock form."""
+
+    initial_size = forms.CharField(max_length=20, required=False, initial="Assorted", label="Pack / Size Range")
+    initial_color = forms.CharField(max_length=50, required=False, initial="Standard", label="Color")
+    initial_sku = forms.CharField(max_length=64, required=False, label="SKU / Code (Optional)")
+    cost_price = forms.DecimalField(
+        max_digits=13,
+        decimal_places=3,
+        min_value=0,
+        required=False,
+        label="Cost Price per Degen (KD)",
+    )
+    wholesale_price = forms.DecimalField(
+        max_digits=13,
+        decimal_places=3,
+        min_value=0,
+        required=False,
+        label="Wholesale Selling Price per Degen (KD)",
+    )
+    reorder_level = forms.IntegerField(
+        min_value=0,
+        initial=10,
+        required=False,
+        label="Low Stock Alert Threshold (Degen)",
+    )
+    opening_stock = forms.IntegerField(
+        min_value=0,
+        initial=0,
+        required=False,
+        label="Initial Stock (Degen)",
+    )
 
 
 class ProductVariantForm(forms.ModelForm):
@@ -47,8 +79,6 @@ class ProductVariantForm(forms.ModelForm):
             "barcode",
             "cost_price",
             "wholesale_price",
-            "retail_price",
-            "gst_rate",
             "reorder_level",
             "is_active",
         ]
@@ -63,20 +93,20 @@ class StockMovementForm(forms.Form):
     variant = forms.ModelChoiceField(queryset=ProductVariant.objects.select_related("product", "product__brand"))
     movement_type = forms.ChoiceField(
         choices=[
-            (StockMovement.MovementType.ADJUSTMENT, "Adjustment (+/-)"),
+            (StockMovement.MovementType.ADJUSTMENT, "Stock Adjustment (+/-)"),
+            (StockMovement.MovementType.PURCHASE, "Stock Received (+)"),
             (StockMovement.MovementType.OPENING_STOCK, "Opening Stock (+)"),
-            (StockMovement.MovementType.DAMAGE, "Damage (-)"),
-            (StockMovement.MovementType.PURCHASE, "Direct Stock In (+)"),
-            (StockMovement.MovementType.SALE_RETURN, "Sale Return (+)"),
+            (StockMovement.MovementType.DAMAGE, "Damaged / Write-Off (-)"),
+            (StockMovement.MovementType.SALE_RETURN, "Sales Return (+)"),
             (StockMovement.MovementType.PURCHASE_RETURN, "Purchase Return (-)"),
         ]
     )
     direction = forms.ChoiceField(
         choices=StockMovement.Direction.choices,
         required=False,
-        help_text="Used for Adjustment (+/-); automatic for other types.",
+        help_text="Used for Stock Adjustment (+/-); automatic for other types.",
     )
-    quantity = forms.IntegerField(min_value=1)
+    quantity = forms.IntegerField(min_value=1, label="Quantity (Degen)")
     reason = forms.CharField(max_length=120, required=False)
     reference = forms.CharField(max_length=120, required=False)
     notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 2}))

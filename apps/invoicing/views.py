@@ -1,3 +1,4 @@
+import uuid
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db.models import Q
@@ -9,7 +10,7 @@ from django.views.generic import DetailView, ListView
 
 from apps.accounts.models import User
 from apps.accounts.permissions import RoleRequiredMixin
-from apps.core.models import StoreLocation, StoreSettings
+from apps.core.models import StoreLocation
 from apps.inventory.services import InsufficientStockError
 from .forms import InvoiceCreateForm, InvoiceLineFormSet
 from .models import CreditNote, Invoice
@@ -19,6 +20,7 @@ from .services import (
     create_invoice,
     issue_invoice,
     render_invoice_pdf_bytes,
+    update_draft_invoice,
 )
 
 INVOICE_ROLES = (User.Role.OWNER, User.Role.MANAGER, User.Role.BILLING_STAFF)
@@ -36,15 +38,19 @@ class InvoiceListView(RoleRequiredMixin, ListView):
         qs = Invoice.objects.select_related("customer", "created_by").all()
         q = self.request.GET.get("q", "").strip()
         status_filter = self.request.GET.get("status", "").strip()
+        inv_type = self.request.GET.get("type", "").strip()
         if q:
-            qs = qs.filter(Q(invoice_number__icontains=q) | Q(customer__name__icontains=q))
+            qs = qs.filter(Q(invoice_number__icontains=q) | Q(customer__name__icontains=q) | Q(customer__phone__icontains=q))
         if status_filter:
             qs = qs.filter(status=status_filter)
+        if inv_type in (Invoice.InvoiceType.CASH, Invoice.InvoiceType.CREDIT):
+            qs = qs.filter(invoice_type=inv_type)
         return qs
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         ctx["statuses"] = Invoice.Status.choices
+        ctx["invoice_types"] = Invoice.InvoiceType.choices
         return ctx
 
 
@@ -53,19 +59,30 @@ class InvoiceCreateView(RoleRequiredMixin, View):
     template_name = "invoicing/invoice_form.html"
 
     def get(self, request):
-        store = StoreSettings.get_settings()
+        submission_token = uuid.uuid4().hex
         form = InvoiceCreateForm(
             initial={
                 "invoice_date": timezone.localdate(),
                 "issue_now": True,
                 "location": StoreLocation.get_default().pk,
-                "tax_mode": store.default_tax_mode,
+                "invoice_type": Invoice.InvoiceType.CREDIT,
+                "salesman_name": request.user.get_full_name() or request.user.username,
             }
         )
         formset = InvoiceLineFormSet(prefix="items")
-        return render(request, self.template_name, {"form": form, "formset": formset})
+        return render(
+            request,
+            self.template_name,
+            {"form": form, "formset": formset, "submission_token": submission_token},
+        )
 
     def post(self, request):
+        posted_token = request.POST.get("submission_token", "").strip()
+        used_tokens = request.session.get("used_invoice_tokens", [])
+        if posted_token and posted_token in used_tokens:
+            messages.warning(request, "Duplicate invoice submission prevented.")
+            return redirect("invoicing:invoice_list")
+
         form = InvoiceCreateForm(request.POST)
         formset = InvoiceLineFormSet(request.POST, prefix="items")
         override = bool(request.POST.get("override_credit_limit")) and request.user.has_any_role(*INVOICE_ADMIN_ROLES)
@@ -86,12 +103,15 @@ class InvoiceCreateView(RoleRequiredMixin, View):
                 inv = create_invoice(
                     customer=cd["customer"],
                     location=cd["location"],
-                    price_list=cd["price_list"],
-                    tax_mode=cd["tax_mode"],
+                    invoice_type=cd["invoice_type"],
                     invoice_discount=cd.get("invoice_discount") or 0,
                     invoice_date=cd["invoice_date"],
                     due_date=cd.get("due_date"),
                     place_of_supply_state=cd.get("place_of_supply_state") or None,
+                    amount_paid=cd.get("amount_paid"),
+                    payment_mode=cd.get("payment_mode") or "CASH",
+                    received_by=cd.get("received_by", ""),
+                    salesman_name=cd.get("salesman_name", ""),
                     notes=cd.get("notes", ""),
                     items_data=items,
                     issue_now=cd.get("issue_now", True),
@@ -100,11 +120,122 @@ class InvoiceCreateView(RoleRequiredMixin, View):
                     user=request.user,
                     request=request,
                 )
-                messages.success(request, f"Invoice {inv} saved.")
+                if posted_token:
+                    used_tokens.append(posted_token)
+                    request.session["used_invoice_tokens"] = used_tokens[-20:]
+                messages.success(request, f"Wholesale invoice {inv} saved.")
                 return redirect("invoicing:invoice_detail", pk=inv.pk)
             except (InsufficientStockError, CreditLimitExceededError, ValidationError) as exc:
                 form.add_error(None, str(exc))
-        return render(request, self.template_name, {"form": form, "formset": formset})
+        return render(
+            request,
+            self.template_name,
+            {"form": form, "formset": formset, "submission_token": posted_token or uuid.uuid4().hex},
+        )
+
+
+class InvoiceDraftEditView(RoleRequiredMixin, View):
+    """Edit a DRAFT wholesale invoice before it is issued."""
+
+    allowed_roles = INVOICE_ROLES
+    template_name = "invoicing/invoice_form.html"
+
+    def get(self, request, pk):
+        invoice = get_object_or_404(Invoice.objects.prefetch_related("items"), pk=pk)
+        if invoice.status != Invoice.Status.DRAFT:
+            messages.error(request, "Only draft invoices can be edited directly.")
+            return redirect("invoicing:invoice_detail", pk=invoice.pk)
+        form = InvoiceCreateForm(
+            initial={
+                "customer": invoice.customer_id,
+                "location": invoice.location_id or StoreLocation.get_default().pk,
+                "invoice_type": invoice.invoice_type,
+                "invoice_date": invoice.invoice_date,
+                "due_date": invoice.due_date,
+                "place_of_supply_state": invoice.place_of_supply_state,
+                "invoice_discount": invoice.invoice_discount,
+                "received_by": invoice.received_by,
+                "salesman_name": invoice.salesman_name,
+                "notes": invoice.notes,
+                "issue_now": False,
+            }
+        )
+        initial_lines = [
+            {"variant": it.variant_id, "quantity": it.quantity, "unit_price": it.unit_price}
+            for it in invoice.items.all()
+        ]
+        formset = InvoiceLineFormSet(prefix="items", initial=initial_lines)
+        return render(request, self.template_name, {"form": form, "formset": formset, "editing_invoice": invoice})
+
+    def post(self, request, pk):
+        invoice = get_object_or_404(Invoice, pk=pk)
+        form = InvoiceCreateForm(request.POST)
+        formset = InvoiceLineFormSet(request.POST, prefix="items")
+        if form.is_valid() and formset.is_valid():
+            cd = form.cleaned_data
+            items = [
+                {
+                    "variant": f.cleaned_data["variant"],
+                    "quantity": f.cleaned_data["quantity"],
+                    "unit_price": f.cleaned_data.get("unit_price"),
+                    "discount_percent": f.cleaned_data.get("discount_percent") or 0,
+                }
+                for f in formset
+                if f.cleaned_data
+            ]
+            try:
+                update_draft_invoice(
+                    invoice=invoice,
+                    items_data=items,
+                    user=request.user,
+                    invoice_discount=cd.get("invoice_discount") or 0,
+                    invoice_type=cd["invoice_type"],
+                    due_date=cd.get("due_date"),
+                    notes=cd.get("notes", ""),
+                    enforce_price_permission=True,
+                )
+                if cd.get("issue_now"):
+                    override = bool(request.POST.get("override_credit_limit")) and request.user.has_any_role(*INVOICE_ADMIN_ROLES)
+                    issue_invoice(
+                        invoice=invoice,
+                        user=request.user,
+                        override_credit_limit=override,
+                        amount_paid=cd.get("amount_paid"),
+                        payment_mode=cd.get("payment_mode") or "CASH",
+                        request=request,
+                    )
+                messages.success(request, f"Invoice {invoice} updated.")
+                return redirect("invoicing:invoice_detail", pk=invoice.pk)
+            except (InsufficientStockError, CreditLimitExceededError, ValidationError) as exc:
+                form.add_error(None, str(exc))
+        return render(request, self.template_name, {"form": form, "formset": formset, "editing_invoice": invoice})
+
+
+class InvoiceSignView(RoleRequiredMixin, View):
+    """Capture optional customer acknowledgment details and touchscreen digital signature."""
+
+    allowed_roles = INVOICE_ROLES
+
+    def post(self, request, pk):
+        invoice = get_object_or_404(Invoice, pk=pk)
+        received_by = request.POST.get("received_by", "").strip()
+        salesman_name = request.POST.get("salesman_name", "").strip()
+        sig = request.POST.get("customer_signature", "").strip()
+        update_fields = []
+        if received_by:
+            invoice.received_by = received_by
+            update_fields.append("received_by")
+        if salesman_name:
+            invoice.salesman_name = salesman_name
+            update_fields.append("salesman_name")
+        if sig.startswith("data:image/png;base64,") and len(sig) < 200_000:
+            invoice.customer_signature = sig
+            update_fields.append("customer_signature")
+        if update_fields:
+            update_fields.append("updated_at")
+            invoice.save(update_fields=update_fields)
+            messages.success(request, "Customer acknowledgment and signature updated.")
+        return redirect("invoicing:invoice_detail", pk=invoice.pk)
 
 
 class InvoiceDetailView(RoleRequiredMixin, DetailView):

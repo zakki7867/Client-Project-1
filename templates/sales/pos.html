@@ -1,13 +1,14 @@
 {% extends "base.html" %}
 {% load static i18n %}
-{% block title %}{% trans "POS Billing" %} — {{ store_settings.store_name|default:"MARINA SHOES" }}{% endblock %}
+{% block title %}{% trans "Wholesale Billing / POS" %} — {{ store_settings.store_name|default:"MARINA SHOES" }}{% endblock %}
 {% block content %}
 <div class="mb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
   <div>
-    <h1 class="text-2xl font-bold text-slate-900">{% trans "Fast POS Billing" %}</h1>
-    <p class="text-sm text-slate-500">{% trans "Scan barcode or search by shoe name, style code, SKU, or size" %}</p>
+    <h1 class="text-2xl font-bold text-slate-900">{% trans "Wholesale Billing / POS" %}</h1>
+    <p class="text-sm text-slate-500">{% trans "Search by product name, model no. (HA-11), or SKU and bill by Degen/Carton" %}</p>
   </div>
   <div class="flex flex-wrap items-center gap-2">
+    <button type="button" onclick="posOpenCustomerModal()" class="px-3 py-2 bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 rounded-lg text-sm font-semibold">{% trans "+ New Customer" %}</button>
     <button type="button" onclick="posResetBill()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-sm font-semibold">{% trans "Clear Bill" %}</button>
     <a href="{% url 'invoicing:invoice_list' %}" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-sm font-semibold">{% trans "All Invoices" %}</a>
   </div>
@@ -15,22 +16,21 @@
 
 <div class="mb-4 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 flex flex-wrap gap-x-4 gap-y-1">
   <span><kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded font-mono text-[11px]">/</kbd> {% trans "Search" %}</span>
-  <span><kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded font-mono text-[11px]">Enter</kbd> {% trans "Quick-Add Match" %}</span>
-  <span><kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded font-mono text-[11px]">+</kbd> / <kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded font-mono text-[11px]">-</kbd> {% trans "Active Row Qty" %}</span>
+  <span><kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded font-mono text-[11px]">Enter</kbd> {% trans "Quick-Add" %}</span>
+  <span><kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded font-mono text-[11px]">+</kbd> / <kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded font-mono text-[11px]">-</kbd> {% trans "Degen Qty" %}</span>
   <span><kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded font-mono text-[11px]">Del</kbd> {% trans "Remove Row" %}</span>
-  <span><kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded font-mono text-[11px]">Ctrl+Enter</kbd> {% trans "Complete Sale" %}</span>
-  <span><kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded font-mono text-[11px]">Alt+N</kbd> {% trans "New Bill" %}</span>
+  <span><kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded font-mono text-[11px]">Ctrl+Enter</kbd> {% trans "Issue Invoice" %}</span>
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-  <!-- Left: Product Search & Variant Grid -->
+  <!-- Left: Wholesale Product Search -->
   <div class="lg:col-span-5 bg-white rounded-xl border border-slate-200 shadow-sm p-4">
     <input
       id="pos-search-input"
       type="text"
       name="q"
       autocomplete="off"
-      placeholder="{% trans 'Scan barcode or search style / SKU / product / size...' %}"
+      placeholder="{% trans 'Search model no. (HA-11), product name, SKU, barcode...' %}"
       autofocus
       hx-get="{% url 'sales:pos_search' %}"
       hx-target="#pos-search-results"
@@ -42,31 +42,31 @@
     </div>
   </div>
 
-  <!-- Right: Bill Cart & Checkout -->
+  <!-- Right: Wholesale Bill Cart & Checkout -->
   <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-sm p-5">
     <form
       id="pos-form"
       method="post"
       data-can-edit-price="{% if can_override_price %}1{% else %}0{% endif %}"
-      data-msg-empty="{% trans 'Please add at least one shoe variant to the bill.' %}"
-      data-msg-processing="{% trans 'Processing...' %}"
+      data-msg-empty="{% trans 'Please add at least one wholesale product to the bill.' %}"
+      data-msg-processing="{% trans 'Issuing Invoice...' %}"
       data-label-stock="{% trans 'Stock' %}"
       onsubmit="return posHandleSubmit(this)"
       class="space-y-4"
     >
       {% csrf_token %}
       <input type="hidden" name="pos_token" value="{{ pos_token }}" />
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div>
-          <label class="block text-xs font-semibold text-slate-500 mb-1">{% trans "Customer" %}</label>
-          <select name="customer" onchange="posSyncCustomerType(this)" required>
+          <label class="block text-xs font-semibold text-slate-500 mb-1">{% trans "Customer (Mr. / Messrs.)" %}</label>
+          <select id="pos-customer-select" name="customer" required>
             {% for c in customers %}
-            <option value="{{ c.pk }}" data-type="{{ c.customer_type }}">{{ c.name }} ({{ c.get_customer_type_display }})</option>
+            <option value="{{ c.pk }}">{{ c.name }} ({{ c.phone }})</option>
             {% endfor %}
           </select>
         </div>
         <div>
-          <label class="block text-xs font-semibold text-slate-500 mb-1">{% trans "Store / Location" %}</label>
+          <label class="block text-xs font-semibold text-slate-500 mb-1">{% trans "Store / Warehouse" %}</label>
           <select name="location">
             {% for loc in locations %}
             <option value="{{ loc.pk }}" {% if loc.pk == default_location.pk %}selected{% endif %}>{{ loc.name }} ({{ loc.code }})</option>
@@ -74,18 +74,10 @@
           </select>
         </div>
         <div>
-          <label class="block text-xs font-semibold text-slate-500 mb-1">{% trans "Price List" %}</label>
-          <select id="pos-price-list" name="price_list" onchange="posSwitchPriceList()">
-            {% for val, label in price_lists %}
-            <option value="{{ val }}" {% if val == 'RETAIL' %}selected{% endif %}>{{ label }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-500 mb-1">{% trans "Tax Mode" %}</label>
-          <select name="tax_mode">
-            {% for val, label in tax_modes %}
-            <option value="{{ val }}" {% if val == default_tax_mode %}selected{% endif %}>{{ label }}</option>
+          <label class="block text-xs font-semibold text-slate-500 mb-1">{% trans "Invoice Type" %}</label>
+          <select id="pos-invoice-type" name="invoice_type" onchange="posSyncInvoiceType()">
+            {% for val, label in invoice_types %}
+            <option value="{{ val }}" {% if val == 'CASH' %}selected{% endif %}>{{ label }}</option>
             {% endfor %}
           </select>
         </div>
@@ -94,7 +86,15 @@
       <div class="overflow-x-auto border border-slate-200 rounded-lg">
         <table class="w-full text-sm">
           <thead class="bg-slate-50 text-slate-600 text-xs">
-            <tr><th class="p-2 text-left">{% trans "Item" %}</th><th class="p-2 text-left">{% trans "Qty" %}</th><th class="p-2 text-left">{% trans "Rate" %}</th><th class="p-2 text-left">{% trans "Disc %" %}</th><th class="p-2 text-right">{% trans "Net" %}</th><th class="p-2"></th></tr>
+            <tr>
+              <th class="p-2 text-left">{% trans "Description" %}</th>
+              <th class="p-2 text-right">{% trans "Qty (Pairs)" %}</th>
+              <th class="p-2 text-left">{% trans "Degen" %}</th>
+              <th class="p-2 text-left">{% trans "Price / Degen" %}</th>
+              <th class="p-2 text-left">{% trans "Disc %" %}</th>
+              <th class="p-2 text-right">{% trans "Total (KD)" %}</th>
+              <th class="p-2"></th>
+            </tr>
           </thead>
           <tbody id="pos-cart-body"></tbody>
         </table>
@@ -102,12 +102,12 @@
 
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-3 rounded-lg border border-slate-200">
         <div>
-          <label class="block text-xs font-semibold text-slate-500 mb-1">{% trans "Invoice Discount" %}</label>
+          <label class="block text-xs font-semibold text-slate-500 mb-1">{% trans "Invoice Discount (KD)" %}</label>
           <input id="pos-inv-disc" type="number" step="0.001" min="0" name="invoice_discount" value="0.000" oninput="posRecalc()" />
         </div>
         <div>
-          <label class="block text-xs font-semibold text-slate-500 mb-1">{% trans "Amount Paid Now (0 = Credit)" %}</label>
-          <input type="number" step="0.001" min="0" name="amount_paid" value="0.000" />
+          <label class="block text-xs font-semibold text-slate-500 mb-1">{% trans "Amount Paid (KD)" %}</label>
+          <input id="pos-amount-paid" type="number" step="0.001" min="0" name="amount_paid" value="0.000" oninput="posUpdateBalance()" />
         </div>
         <div>
           <label class="block text-xs font-semibold text-slate-500 mb-1">{% trans "Payment Mode" %}</label>
@@ -117,12 +117,19 @@
             {% endfor %}
           </select>
         </div>
-        <div class="sm:col-span-2">
-          <input type="text" name="payment_reference" placeholder="{% trans 'KNET / Card / Bank Reference (optional)' %}" />
+        <div>
+          <input type="text" name="received_by" placeholder="{% trans 'Received By (optional)' %}" />
+        </div>
+        <div>
+          <input type="text" name="salesman_name" value="{{ user.get_full_name|default:user.username }}" placeholder="{% trans 'Salesman Name' %}" />
         </div>
         <div class="text-right flex flex-col justify-center">
-          <span class="text-xs text-slate-500">{% trans "Est. Pre-Tax / Net" %}</span>
+          <span class="text-xs text-slate-500">{% trans "Grand Total (No Tax)" %}</span>
           <span class="text-lg font-bold text-slate-900">{{ store_settings.currency_symbol|default:"KD" }} <span id="pos-est-total">0.000</span></span>
+          <span class="text-xs text-rose-700 font-semibold">{% trans "Balance Due:" %} {{ store_settings.currency_symbol|default:"KD" }} <span id="pos-balance-due">0.000</span></span>
+        </div>
+        <div class="sm:col-span-3">
+          <input type="text" name="payment_reference" placeholder="{% trans 'KNET / Cheque / Bank Reference (optional)' %}" />
         </div>
       </div>
 
@@ -134,10 +141,45 @@
       {% endif %}
 
       <button id="pos-submit-btn" type="submit" class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-base">
-        {% trans "Complete Sale & Issue Invoice" %}
+        {% trans "Issue Wholesale Invoice" %}
       </button>
     </form>
   </div>
 </div>
+
+<!-- Quick Add Customer Modal -->
+<div id="pos-customer-modal" class="hidden fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
+  <div class="bg-white rounded-xl border border-slate-200 shadow-xl max-w-md w-full p-5">
+    <div class="flex items-center justify-between mb-3">
+      <h2 class="font-bold text-lg text-slate-900">{% trans "Add New Wholesale Customer" %}</h2>
+      <button type="button" onclick="posCloseCustomerModal()" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+    </div>
+    <form id="pos-quick-customer-form" data-url="{% url 'customers:customer_quick_create' %}" onsubmit="return posQuickAddCustomer(this)" class="space-y-3">
+      {% csrf_token %}
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">{% trans "Customer Name / Mr. / Messrs. *" %}</label>
+        <input type="text" name="name" required />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">{% trans "Telephone Number *" %}</label>
+        <input type="text" name="phone" required />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">{% trans "Address" %}</label>
+        <textarea name="address" rows="2"></textarea>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">{% trans "Notes" %}</label>
+        <input type="text" name="notes" />
+      </div>
+      <div id="pos-quick-customer-err" class="hidden text-xs text-rose-600 font-semibold"></div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="posCloseCustomerModal()" class="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg text-sm font-semibold">{% trans "Cancel" %}</button>
+        <button type="submit" class="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-sm font-semibold">{% trans "Save Customer" %}</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <script src="{% static 'js/pos.js' %}"></script>
 {% endblock %}

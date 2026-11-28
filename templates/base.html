@@ -43,7 +43,7 @@
     <div class="hidden md:block px-5 py-4 border-b border-slate-800">
       <a href="{% url 'dashboard:home' %}" class="block">
         <div class="text-lg font-bold tracking-wide text-white">{{ store_settings.store_name|default:"MARINA SHOES" }}</div>
-        <div class="text-xs text-slate-400 mt-0.5">{{ store_settings.tagline|default:"Wholesale & Retail Footwear" }}</div>
+        <div class="text-xs text-slate-400 mt-0.5">{{ store_settings.tagline|default:"Wholesale Footwear Trading" }}</div>
       </a>
     </div>
 
@@ -69,12 +69,12 @@
         <div class="mt-1 space-y-0.5 pl-2">
           {% if user.can_access_pos %}
           <a href="{% url 'sales:pos' %}" class="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-slate-800 {% if url == 'pos' %}bg-emerald-600 text-white font-semibold{% else %}text-emerald-300{% endif %}">
-            <span>{% trans "POS Billing" %}</span>
+            <span>{% trans "Wholesale Billing / POS" %}</span>
           </a>
           {% endif %}
           {% if user.can_access_invoicing %}
           <a href="{% url 'invoicing:invoice_list' %}" class="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-slate-800 {% if app == 'invoicing' and 'invoice_' in url %}bg-sky-700 text-white font-semibold{% endif %}">
-            <span>{% trans "Sales & Invoices" %}</span>
+            <span>{% trans "Wholesale Invoices" %}</span>
           </a>
           {% endif %}
           {% if user.can_access_pos %}
@@ -84,7 +84,7 @@
           {% endif %}
           {% if user.can_access_customers %}
           <a href="{% url 'customers:customer_list' %}" class="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-slate-800 {% if app == 'customers' %}bg-sky-700 text-white font-semibold{% endif %}">
-            <span>{% trans "Customers" %}</span>
+            <span>{% trans "Wholesale Customers" %}</span>
           </a>
           {% endif %}
           {% if user.can_access_payments %}

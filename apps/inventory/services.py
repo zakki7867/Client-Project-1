@@ -79,13 +79,15 @@ def record_stock_movement(
         raise ValidationError(f"Unsupported movement type: {movement_type}")
 
     delta = quantity if resolved_direction == StockMovement.Direction.IN else -quantity
+    previous_stock = int(balance_obj.quantity)
+    new_stock = previous_stock + delta
 
     if delta < 0 and not allow_negative_override:
         store_settings = StoreSettings.get_settings()
-        if not store_settings.allow_negative_stock and (balance_obj.quantity + delta) < 0:
+        if not store_settings.allow_negative_stock and new_stock < 0:
             raise InsufficientStockError(
                 f"Insufficient stock for {locked_variant.sku} at {resolved_location.code}: "
-                f"available {balance_obj.quantity}, requested {quantity}."
+                f"available {balance_obj.quantity} Degen, requested {quantity} Degen."
             )
 
     movement = StockMovement.objects.create(
@@ -94,13 +96,15 @@ def record_stock_movement(
         movement_type=movement_type,
         direction=resolved_direction,
         quantity=quantity,
+        previous_stock=previous_stock,
+        new_stock=new_stock,
         reference=reference,
         reason=reason,
         notes=notes,
         user=user,
     )
 
-    balance_obj.quantity += delta
+    balance_obj.quantity = new_stock
     balance_obj.save(update_fields=["quantity", "updated_at"])
 
     if movement_type in (
@@ -306,22 +310,22 @@ def import_products_from_file(uploaded_file, user, location: StoreLocation | Non
             raise ValidationError(f"Row {idx}: missing product name.")
 
         try:
-            tax_rate = Decimal(norm.get("tax%", "") or norm.get("gst%", "") or norm.get("tax rate", "") or "0.00")
             cost = money_round(norm.get("cost") or norm.get("cost price") or "0")
-            wholesale = money_round(norm.get("wholesale") or norm.get("wholesale price") or "0")
-            retail = money_round(norm.get("retail") or norm.get("retail price") or "0")
-            reorder = int(float(norm.get("reorder level") or norm.get("reorder") or 5))
+            wholesale = money_round(norm.get("wholesale") or norm.get("wholesale price") or norm.get("selling price") or "0")
+            units_per_degen = int(float(norm.get("units per degen") or norm.get("units/degen") or 24))
+            reorder = int(float(norm.get("reorder level") or norm.get("reorder") or 10))
             opening = int(float(norm.get("opening stock") or 0))
         except (InvalidOperation, ValueError) as exc:
             raise ValidationError(f"Row {idx}: invalid numeric value ({exc}).") from exc
 
-        if any(p < Decimal("0.00") for p in (cost, wholesale, retail, tax_rate)) or reorder < 0 or opening < 0:
-            raise ValidationError(f"Row {idx}: prices, tax%, reorder level, and opening stock cannot be negative.")
+        if any(p < Decimal("0.00") for p in (cost, wholesale)) or units_per_degen < 1 or reorder < 0 or opening < 0:
+            raise ValidationError(f"Row {idx}: prices, units per degen, reorder level, and opening stock cannot be invalid.")
 
         gender_val = (norm.get("gender") or "UNISEX").upper()
         if gender_val not in Product.Gender.values:
             gender_val = Product.Gender.UNISEX
 
+        model_no = norm.get("model no") or norm.get("model") or norm.get("style code") or ""
         cat, _ = Category.objects.get_or_create(name=cat_name)
         brand, _ = Brand.objects.get_or_create(name=brand_name)
         product, _ = Product.objects.get_or_create(
@@ -329,8 +333,8 @@ def import_products_from_file(uploaded_file, user, location: StoreLocation | Non
             brand=brand,
             defaults={
                 "category": cat,
-                "hsn_code": norm.get("itemcode", "") or norm.get("item code", "") or norm.get("hsn", "") or norm.get("hsn code", ""),
-                "tax_rate": tax_rate,
+                "style_code": model_no,
+                "units_per_degen": units_per_degen,
                 "gender": gender_val,
             },
         )
@@ -341,7 +345,6 @@ def import_products_from_file(uploaded_file, user, location: StoreLocation | Non
         if existing:
             existing.cost_price = cost
             existing.wholesale_price = wholesale
-            existing.retail_price = retail
             existing.reorder_level = reorder
             if barcode:
                 existing.barcode = barcode
@@ -358,7 +361,6 @@ def import_products_from_file(uploaded_file, user, location: StoreLocation | Non
                 barcode=barcode,
                 cost_price=cost,
                 wholesale_price=wholesale,
-                retail_price=retail,
                 reorder_level=reorder,
             )
             created_variants += 1
@@ -380,6 +382,10 @@ def import_products_from_file(uploaded_file, user, location: StoreLocation | Non
 
 def get_low_stock_variants():
     return ProductVariant.objects.select_related("product", "product__brand", "product__category").low_stock()
+
+
+def get_out_of_stock_variants():
+    return ProductVariant.objects.select_related("product", "product__brand", "product__category").out_of_stock()
 
 
 def get_out_of_stock_count() -> int:

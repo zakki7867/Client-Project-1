@@ -4,8 +4,8 @@
 {% block content %}
 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
   <div>
-    <h1 class="text-2xl font-bold text-slate-900">{% trans "Finance: P&L, Tax & Books" %}</h1>
-    <p class="text-sm text-slate-500">{% trans "Daily/monthly summaries, Profit & Loss, and tax summary" %}</p>
+    <h1 class="text-2xl font-bold text-slate-900">{% trans "Finance: Profit & Loss & Cash Books" %}</h1>
+    <p class="text-sm text-slate-500">{% trans "Daily/monthly summaries, Profit & Loss, and cash/bank books" %}</p>
   </div>
   <form method="get" class="flex flex-wrap gap-2 items-center">
     <input type="date" name="start_date" value="{{ start_date }}" class="w-auto text-sm" />
@@ -14,7 +14,7 @@
   </form>
 </div>
 
-<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
   <div class="bg-white rounded-xl border border-slate-200 p-4">
     <div class="text-xs uppercase text-slate-400 font-semibold">{% trans "Cash Book Balance" %}</div>
     <div class="text-2xl font-bold mt-1">{{ store_settings.currency_symbol|default:"KD" }} {{ cash_book.closing_balance }}</div>
@@ -31,38 +31,19 @@
       {{ store_settings.currency_symbol|default:"KD" }} {{ pnl.net_profit }}
     </div>
   </div>
-  <div class="bg-white rounded-xl border border-slate-200 p-4">
-    <div class="text-xs uppercase text-slate-400 font-semibold">{% trans "Net Tax Liability" %}</div>
-    <div class="text-2xl font-bold mt-1">{{ store_settings.currency_symbol|default:"KD" }} {{ gst.net_total_gst }}</div>
-  </div>
 </div>
 
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-  <div class="bg-white rounded-xl border border-slate-200 p-5">
-    <h2 class="font-bold text-slate-800 mb-3">{% trans "Profit & Loss Statement" %}</h2>
-    <dl class="space-y-2 text-sm">
-      <div class="flex justify-between"><dt class="text-slate-500">{% trans "Gross Sales (Ex-Tax)" %}</dt><dd>{{ pnl.gross_sales_taxable }}</dd></div>
-      <div class="flex justify-between"><dt class="text-slate-500">{% trans "Less: Credit Notes (Ex-Tax)" %}</dt><dd>-{{ pnl.returns_taxable }}</dd></div>
-      <div class="flex justify-between font-semibold border-t pt-1"><dt>{% trans "Net Revenue" %}</dt><dd>{{ pnl.net_revenue }}</dd></div>
-      <div class="flex justify-between"><dt class="text-slate-500">{% trans "Less: Cost of Goods Sold (COGS)" %}</dt><dd>-{{ pnl.cogs }}</dd></div>
-      <div class="flex justify-between font-semibold border-t pt-1"><dt>{% trans "Gross Profit" %}</dt><dd>{{ pnl.gross_profit }}</dd></div>
-      <div class="flex justify-between"><dt class="text-slate-500">{% trans "Less: Operating Expenses" %}</dt><dd>-{{ pnl.total_expenses }}</dd></div>
-      <div class="flex justify-between font-bold text-base border-t pt-2"><dt>{% trans "Net Profit" %}</dt><dd>{{ store_settings.currency_symbol|default:"KD" }} {{ pnl.net_profit }}</dd></div>
-    </dl>
-  </div>
-
-  <div class="bg-white rounded-xl border border-slate-200 p-5">
-    <h2 class="font-bold text-slate-800 mb-3">{% trans "Tax Summary" %}</h2>
-    <dl class="space-y-2 text-sm">
-      <div class="flex justify-between"><dt class="text-slate-500">{% trans "Outward Taxable" %}</dt><dd>{{ gst.outward_taxable }}</dd></div>
-      <div class="flex justify-between"><dt class="text-slate-500">{% trans "Less Credit Notes Taxable" %}</dt><dd>-{{ gst.credit_note_taxable }}</dd></div>
-      <div class="flex justify-between font-semibold border-t pt-1"><dt>{% trans "Net Taxable Value" %}</dt><dd>{{ gst.net_taxable }}</dd></div>
-      <div class="flex justify-between"><dt class="text-slate-500">{% trans "Net Tax (Local Part 1)" %}</dt><dd>{{ gst.net_cgst }}</dd></div>
-      <div class="flex justify-between"><dt class="text-slate-500">{% trans "Net Tax (Local Part 2)" %}</dt><dd>{{ gst.net_sgst }}</dd></div>
-      <div class="flex justify-between"><dt class="text-slate-500">{% trans "Net Regional Tax" %}</dt><dd>{{ gst.net_igst }}</dd></div>
-      <div class="flex justify-between font-bold text-base border-t pt-2"><dt>{% trans "Net Tax Total" %}</dt><dd>{{ store_settings.currency_symbol|default:"KD" }} {{ gst.net_total_gst }}</dd></div>
-    </dl>
-  </div>
+<div class="bg-white rounded-xl border border-slate-200 p-5 mb-6">
+  <h2 class="font-bold text-slate-800 mb-3">{% trans "Profit & Loss Statement" %}</h2>
+  <dl class="space-y-2 text-sm max-w-xl">
+    <div class="flex justify-between"><dt class="text-slate-500">{% trans "Gross Wholesale Sales" %}</dt><dd>{{ pnl.gross_sales }}</dd></div>
+    <div class="flex justify-between"><dt class="text-slate-500">{% trans "Less: Credit Notes" %}</dt><dd>-{{ pnl.returns_total }}</dd></div>
+    <div class="flex justify-between font-semibold border-t pt-1"><dt>{% trans "Net Revenue" %}</dt><dd>{{ pnl.net_revenue }}</dd></div>
+    <div class="flex justify-between"><dt class="text-slate-500">{% trans "Less: Cost of Goods Sold (COGS)" %}</dt><dd>-{{ pnl.cogs }}</dd></div>
+    <div class="flex justify-between font-semibold border-t pt-1"><dt>{% trans "Gross Profit" %}</dt><dd>{{ pnl.gross_profit }}</dd></div>
+    <div class="flex justify-between"><dt class="text-slate-500">{% trans "Less: Operating Expenses" %}</dt><dd>-{{ pnl.total_expenses }}</dd></div>
+    <div class="flex justify-between font-bold text-base border-t pt-2"><dt>{% trans "Net Profit" %}</dt><dd>{{ store_settings.currency_symbol|default:"KD" }} {{ pnl.net_profit }}</dd></div>
+  </dl>
 </div>
 
 <div class="bg-white rounded-xl border border-slate-200 p-5">

@@ -3,7 +3,6 @@ from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import DecimalField, OuterRef, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
-from django.utils.translation import gettext_lazy as _
 
 from apps.core.models import AllObjectsManager, SoftDeleteModel, SoftDeleteQuerySet
 from apps.core.utils import money_round
@@ -58,23 +57,12 @@ class ActiveCustomerManager(models.Manager):
 
 
 class Customer(SoftDeleteModel):
-    """Wholesale shop or direct retail customer with credit limit and GST details."""
+    """Wholesale footwear buyer / shop account with credit limit and payment terms."""
 
-    class CustomerType(models.TextChoices):
-        WHOLESALE = "WHOLESALE", _("Wholesale Shop")
-        RETAIL = "RETAIL", _("Retail Walk-in")
-
-    name = models.CharField(max_length=160, db_index=True)
-    customer_type = models.CharField(
-        max_length=15,
-        choices=CustomerType.choices,
-        default=CustomerType.WHOLESALE,
-        db_index=True,
-    )
-    phone = models.CharField(max_length=40, db_index=True)
+    name = models.CharField(max_length=160, db_index=True, verbose_name="Customer Name / Mr. / Messrs")
+    phone = models.CharField(max_length=40, db_index=True, verbose_name="Telephone Number")
     whatsapp_number = models.CharField(max_length=40, blank=True)
     email = models.EmailField(blank=True)
-    gstin = models.CharField(max_length=20, blank=True, verbose_name="Tax ID / CR No.")
     address = models.TextField(blank=True)
     shipping_address = models.TextField(blank=True)
     city = models.CharField(max_length=80, blank=True, verbose_name="Area / City")
@@ -96,12 +84,9 @@ class Customer(SoftDeleteModel):
 
     class Meta:
         ordering = ["name"]
-        indexes = [
-            models.Index(fields=["name", "customer_type"]),
-        ]
 
     def __str__(self):
-        return f"{self.name} ({self.get_customer_type_display()})"
+        return self.name
 
     @property
     def total_invoiced(self) -> Decimal:

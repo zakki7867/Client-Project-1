@@ -6,7 +6,7 @@ from rest_framework.response import Response
 
 from apps.accounts.models import User
 from apps.accounts.permissions import HasRolePermission
-from apps.core.models import StoreLocation, StoreSettings
+from apps.core.models import StoreLocation
 from apps.customers.models import Customer
 from apps.inventory.services import InsufficientStockError
 from .models import CreditNote, Invoice
@@ -17,9 +17,9 @@ from .services import CreditLimitExceededError, cancel_invoice, create_invoice
 class InvoiceCreateAPISerializer(serializers.Serializer):
     customer = serializers.PrimaryKeyRelatedField(queryset=Customer.objects.all())
     location = serializers.PrimaryKeyRelatedField(queryset=StoreLocation.objects.filter(is_active=True), required=False)
-    price_list = serializers.ChoiceField(choices=["WHOLESALE", "RETAIL"], required=False)
-    tax_mode = serializers.ChoiceField(choices=StoreSettings.TaxMode.choices, required=False)
+    invoice_type = serializers.ChoiceField(choices=Invoice.InvoiceType.choices, required=False, default=Invoice.InvoiceType.CREDIT)
     invoice_discount = serializers.DecimalField(max_digits=13, decimal_places=3, required=False, default=Decimal("0.000"))
+    amount_paid = serializers.DecimalField(max_digits=13, decimal_places=3, required=False, allow_null=True, default=None)
     place_of_supply_state = serializers.CharField(required=False, allow_blank=True)
     issue_now = serializers.BooleanField(default=True)
     override_credit_limit = serializers.BooleanField(default=False)
@@ -45,9 +45,9 @@ class InvoiceViewSet(viewsets.ModelViewSet):
             inv = create_invoice(
                 customer=d["customer"],
                 location=d.get("location"),
-                price_list=d.get("price_list"),
-                tax_mode=d.get("tax_mode"),
-                invoice_discount=d.get("invoice_discount") or Decimal("0.00"),
+                invoice_type=d.get("invoice_type") or Invoice.InvoiceType.CREDIT,
+                invoice_discount=d.get("invoice_discount") or Decimal("0.000"),
+                amount_paid=d.get("amount_paid"),
                 place_of_supply_state=d.get("place_of_supply_state") or None,
                 notes=d.get("notes", ""),
                 items_data=d["items"],

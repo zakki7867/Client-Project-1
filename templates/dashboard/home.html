@@ -9,7 +9,7 @@
   </div>
   <div class="flex flex-wrap gap-2">
     {% if user.can_access_pos %}
-    <a href="{% url 'sales:pos' %}" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold">{% trans "Open POS" %}</a>
+    <a href="{% url 'sales:pos' %}" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold">{% trans "Wholesale Billing / POS" %}</a>
     {% endif %}
     {% if user.can_access_invoicing %}
     <a href="{% url 'invoicing:invoice_create' %}" class="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-sm font-semibold">{% trans "+ New Invoice" %}</a>
@@ -18,41 +18,23 @@
     <a href="{% url 'payments:payment_list' %}" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-semibold">{% trans "+ Receive Payment" %}</a>
     {% endif %}
     {% if user.can_access_purchases %}
-    <a href="{% url 'purchases:grn_create' %}" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-sm font-semibold">{% trans "Receive Goods" %}</a>
+    <a href="{% url 'purchases:grn_create' %}" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-sm font-semibold">{% trans "Receive Stock" %}</a>
     {% endif %}
   </div>
 </div>
 
-{% if not user.is_owner and user.assigned_modules == "[]" %}{% endif %}
-
-<!-- Row 1: Revenue vs Collections & Expenses -->
+<!-- Row 1: Wholesale Sales & Collections -->
+{% if can_view_receivables %}
 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
   <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-    <div class="text-xs font-semibold uppercase text-slate-400">{% trans "Today's Sales (Billed)" %}</div>
+    <div class="text-xs font-semibold uppercase text-slate-400">{% trans "Today's Wholesale Sales" %}</div>
     <div class="mt-2 text-2xl font-bold text-slate-900">{{ store_settings.currency_symbol|default:"KD" }} {{ todays_sales }}</div>
-    <div class="text-xs mt-1 flex flex-wrap items-center gap-x-2">
-      <span class="text-slate-500">{% trans "Yesterday:" %} {{ store_settings.currency_symbol|default:"KD" }} {{ yesterday_sales }}</span>
-      {% if sales_vs_yesterday_pct is not None %}
-      <span class="font-semibold {% if sales_vs_yesterday_pct >= 0 %}text-emerald-700{% else %}text-rose-700{% endif %}">
-        ({% if sales_vs_yesterday_pct >= 0 %}+{% endif %}{{ sales_vs_yesterday_pct }}%)
-      </span>
-      {% endif %}
-    </div>
-    <div class="text-xs text-slate-500 mt-0.5">
-      {% trans "This Month:" %} {{ store_settings.currency_symbol|default:"KD" }} {{ monthly_sales_total }}
-      {% if sales_vs_last_month_pct is not None %}
-      <span class="font-semibold {% if sales_vs_last_month_pct >= 0 %}text-emerald-700{% else %}text-rose-700{% endif %}">
-        ({% if sales_vs_last_month_pct >= 0 %}+{% endif %}{{ sales_vs_last_month_pct }}% {% trans "vs last mo" %})
-      </span>
-      {% else %}
-      <span class="text-slate-400">({% trans "Last mo:" %} {{ store_settings.currency_symbol|default:"KD" }} {{ last_month_sales_total }})</span>
-      {% endif %}
-    </div>
+    <div class="text-xs text-slate-500 mt-1">{{ todays_invoices_count }} {% trans "invoice(s) today" %} &middot; {% trans "Month:" %} {{ store_settings.currency_symbol|default:"KD" }} {{ monthly_sales_total }}</div>
   </div>
   <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
     <div class="text-xs font-semibold uppercase text-slate-400">{% trans "Today's Collections" %}</div>
     <div class="mt-2 text-2xl font-bold text-emerald-700">{{ store_settings.currency_symbol|default:"KD" }} {{ todays_collections }}</div>
-    <div class="text-xs text-slate-500 mt-1">{% trans "Total KNET Collected:" %} {{ store_settings.currency_symbol|default:"KD" }} {{ knet_collections }}</div>
+    <div class="text-xs text-slate-500 mt-1">{% trans "KNET:" %} {{ store_settings.currency_symbol|default:"KD" }} {{ knet_collections }}</div>
   </div>
   {% if can_view_finance %}
   <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
@@ -64,40 +46,40 @@
     <div class="text-xs font-semibold uppercase text-slate-400">{% trans "Gross Profit Estimate" %}</div>
     <div class="mt-2 text-2xl font-bold text-sky-700">{{ store_settings.currency_symbol|default:"KD" }} {{ gross_profit_estimate }}</div>
     <div class="text-xs text-slate-600 mt-1 font-medium">
-      {% trans "Today's Profit:" %} <span class="{% if todays_net_profit >= 0 %}text-emerald-700{% else %}text-rose-700{% endif %} font-semibold">{{ store_settings.currency_symbol|default:"KD" }} {{ todays_net_profit }}</span>
-      <span class="text-slate-400">({% trans "Gross:" %} {{ store_settings.currency_symbol|default:"KD" }} {{ todays_gross_profit }})</span>
+      {% trans "Today's Net:" %} <span class="{% if todays_net_profit >= 0 %}text-emerald-700{% else %}text-rose-700{% endif %} font-semibold">{{ store_settings.currency_symbol|default:"KD" }} {{ todays_net_profit }}</span>
     </div>
   </div>
   {% endif %}
 </div>
+{% endif %}
 
-<!-- Row 2: Stock, Cash/Bank, Receivables & Payables -->
+<!-- Row 2: Degen Inventory, Alerts & Receivables -->
 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
   <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-    <div class="text-xs font-semibold uppercase text-slate-400">{% trans "Inventory" %} ({{ inventory_qty }} {% trans "Pairs" %})</div>
-    {% if can_view_stock_value %}
-    <div class="mt-2 text-2xl font-bold text-slate-900">{{ store_settings.currency_symbol|default:"KD" }} {{ stock_value }}</div>
-    {% else %}
-    <div class="mt-2 text-2xl font-bold text-slate-900">{{ inventory_qty }} {% trans "Pairs" %}</div>
-    {% endif %}
-    <div class="text-xs mt-1 flex flex-wrap gap-2">
-      <a href="{% url 'inventory:low_stock' %}" class="text-amber-700 font-semibold hover:underline">{{ low_stock_count }} {% trans "low-stock" %}</a>
-      <span class="text-slate-300">&middot;</span>
-      <span class="text-rose-700 font-semibold">{{ out_of_stock_count }} {% trans "out-of-stock" %}</span>
-    </div>
+    <div class="text-xs font-semibold uppercase text-slate-400">{% trans "Products & Available Stock" %}</div>
+    <div class="mt-2 text-2xl font-bold text-slate-900">{{ inventory_qty }} {% trans "Degen" %}</div>
+    <div class="text-xs text-slate-500 mt-1">{{ total_products }} {% trans "products" %} &middot; {{ inventory_pairs }} {% trans "pairs" %}</div>
   </div>
+  <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+    <div class="text-xs font-semibold uppercase text-slate-400">{% trans "Stock Alerts" %}</div>
+    <div class="mt-2 flex items-baseline gap-3">
+      <a href="{% url 'inventory:low_stock' %}" class="text-xl font-bold text-amber-700 hover:underline">{{ low_stock_count }} {% trans "Low Stock" %}</a>
+      <a href="{% url 'inventory:low_stock' %}?filter=out" class="text-xl font-bold text-rose-700 hover:underline">{{ out_of_stock_count }} {% trans "Out" %}</a>
+    </div>
+    {% if can_view_stock_value %}
+    <div class="text-xs text-slate-500 mt-1">{% trans "Stock Value:" %} {{ store_settings.currency_symbol|default:"KD" }} {{ stock_value }}</div>
+    {% endif %}
+  </div>
+  {% if can_view_receivables %}
   <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
     <div class="text-xs font-semibold uppercase text-slate-400">{% trans "Customer Receivables" %}</div>
     <div class="mt-2 text-2xl font-bold text-rose-700">{{ store_settings.currency_symbol|default:"KD" }} {{ pending_receivables }}</div>
     <div class="text-xs text-slate-500 mt-1">{{ overdue_count }} {% trans "overdue invoice(s)" %}</div>
   </div>
+  {% endif %}
   {% if can_view_finance %}
   <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-    <div class="text-xs font-semibold uppercase text-slate-400">{% trans "Supplier Payables" %}</div>
-    <div class="mt-2 text-2xl font-bold text-slate-900">{{ store_settings.currency_symbol|default:"KD" }} {{ supplier_payables }}</div>
-  </div>
-  <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-    <div class="text-xs font-semibold uppercase text-slate-400">{% trans "Actual Cash & Bank" %}</div>
+    <div class="text-xs font-semibold uppercase text-slate-400">{% trans "Cash & Bank" %}</div>
     <div class="mt-2 text-sm font-bold text-slate-900">{% trans "Cash:" %} {{ store_settings.currency_symbol|default:"KD" }} {{ cash_balance }}</div>
     <div class="text-sm font-bold text-slate-700">{% trans "Bank/KNET:" %} {{ store_settings.currency_symbol|default:"KD" }} {{ bank_balance }}</div>
   </div>
@@ -133,8 +115,8 @@
       <ul class="divide-y divide-slate-100 text-sm">
         {% for tp in top_products %}
         <li class="py-2 flex justify-between">
-          <span class="truncate pr-2">{{ tp.variant__product__name }} <span class="text-xs text-slate-400">({{ tp.variant__sku }})</span></span>
-          <span class="font-semibold shrink-0">{{ tp.units }} {% trans "pairs" %}</span>
+          <span class="truncate pr-2">{{ tp.variant__product__name }} <span class="text-xs text-slate-400">({{ tp.variant__product__style_code|default:tp.variant__sku }})</span></span>
+          <span class="font-semibold shrink-0">{{ tp.units }} {% trans "Degen" %}</span>
         </li>
         {% empty %}
         <li class="py-4 text-slate-400">{% trans "No sales yet." %}</li>

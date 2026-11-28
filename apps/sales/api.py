@@ -18,7 +18,7 @@ class SalesOrderSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = SalesOrder
-        fields = ["id", "order_number", "customer", "customer_name", "price_list", "order_date", "status", "subtotal", "discount_total", "grand_total", "notes", "items"]
+        fields = ["id", "order_number", "customer", "customer_name", "order_date", "status", "subtotal", "discount_total", "grand_total", "notes", "items"]
 
 
 class SalesReturnSerializer(serializers.ModelSerializer):

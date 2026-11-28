@@ -9,10 +9,10 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from apps.core.models import StoreLocation, StoreSettings, TimeStampedModel
-from apps.core.utils import money_round
+from apps.core.utils import amount_in_words_kwd, kd_fils_parts, money_round
 from apps.customers.models import Customer
 from apps.inventory.models import ProductVariant
-from apps.sales.models import PriceList, SalesOrder, SalesReturn
+from apps.sales.models import SalesOrder, SalesReturn
 
 
 class FinancialYearSequence(models.Model):
@@ -26,15 +26,25 @@ class FinancialYearSequence(models.Model):
 
 
 class Invoice(TimeStampedModel):
+    class InvoiceType(models.TextChoices):
+        CASH = "CASH", _("Cash Invoice")
+        CREDIT = "CREDIT", _("Credit Invoice")
+
     class Status(models.TextChoices):
         DRAFT = "DRAFT", _("Draft")
-        ISSUED = "ISSUED", _("Issued")
+        ISSUED = "ISSUED", _("Unpaid / Issued")
         PARTIAL = "PARTIAL", _("Partially Paid")
         PAID = "PAID", _("Paid")
         CANCELLED = "CANCELLED", _("Cancelled")
 
     invoice_number = models.CharField(max_length=40, unique=True, null=True, blank=True, db_index=True)
     financial_year = models.CharField(max_length=15, blank=True, db_index=True)
+    invoice_type = models.CharField(
+        max_length=10,
+        choices=InvoiceType.choices,
+        default=InvoiceType.CREDIT,
+        db_index=True,
+    )
     sales_order = models.OneToOneField(
         SalesOrder,
         on_delete=models.SET_NULL,
@@ -44,12 +54,6 @@ class Invoice(TimeStampedModel):
     )
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="invoices")
     location = models.ForeignKey(StoreLocation, on_delete=models.PROTECT, null=True, blank=True, related_name="invoices")
-    price_list = models.CharField(max_length=15, choices=PriceList.choices, default=PriceList.WHOLESALE)
-    tax_mode = models.CharField(
-        max_length=15,
-        choices=StoreSettings.TaxMode.choices,
-        default=StoreSettings.TaxMode.EXCLUSIVE,
-    )
     invoice_date = models.DateField(default=timezone.localdate, db_index=True)
     due_date = models.DateField(db_index=True)
     place_of_supply_state = models.CharField(max_length=10, default="KW", verbose_name="Region / Governorate")
@@ -60,13 +64,12 @@ class Invoice(TimeStampedModel):
     subtotal = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
     discount_total = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
     invoice_discount = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
-    taxable_amount = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
-    cgst_total = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
-    sgst_total = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
-    igst_total = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
-    round_off = models.DecimalField(max_digits=7, decimal_places=3, default=Decimal("0.000"))
     grand_total = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
     amount_paid = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
+
+    received_by = models.CharField(max_length=120, blank=True)
+    salesman_name = models.CharField(max_length=120, blank=True)
+    customer_signature = models.TextField(blank=True)
 
     notes = models.TextField(blank=True)
     terms_and_conditions = models.TextField(blank=True)
@@ -96,10 +99,9 @@ class Invoice(TimeStampedModel):
     _IMMUTABLE_ISSUED_FIELDS = (
         "invoice_number",
         "financial_year",
+        "invoice_type",
         "customer_id",
         "location_id",
-        "price_list",
-        "tax_mode",
         "invoice_date",
         "due_date",
         "place_of_supply_state",
@@ -108,11 +110,6 @@ class Invoice(TimeStampedModel):
         "subtotal",
         "discount_total",
         "invoice_discount",
-        "taxable_amount",
-        "cgst_total",
-        "sgst_total",
-        "igst_total",
-        "round_off",
         "grand_total",
     )
 
@@ -137,8 +134,16 @@ class Invoice(TimeStampedModel):
         return super().delete(*args, **kwargs)
 
     @property
-    def total_tax(self) -> Decimal:
-        return money_round(self.cgst_total + self.sgst_total + self.igst_total)
+    def amount_in_words(self) -> str:
+        return amount_in_words_kwd(self.grand_total)
+
+    @property
+    def grand_total_kd_parts(self) -> tuple[str, str]:
+        return kd_fils_parts(self.grand_total)
+
+    @property
+    def subtotal_kd_parts(self) -> tuple[str, str]:
+        return kd_fils_parts(self.subtotal)
 
     @property
     def credited_total(self) -> Decimal:
@@ -179,20 +184,19 @@ class InvoiceItem(models.Model):
     invoice = models.ForeignKey(Invoice, on_delete=models.CASCADE, related_name="items")
     variant = models.ForeignKey(ProductVariant, on_delete=models.PROTECT, related_name="invoice_items")
     description = models.CharField(max_length=200)
-    hsn_code = models.CharField(max_length=20, blank=True, verbose_name="Item / Tariff Code")
-    quantity = models.PositiveIntegerField(validators=[MinValueValidator(1)])
-    unit_price = models.DecimalField(max_digits=13, decimal_places=3)
+    model_no = models.CharField(max_length=50, blank=True, verbose_name="Model No.")
+    units_per_degen = models.PositiveIntegerField(default=24, validators=[MinValueValidator(1)])
+    quantity = models.PositiveIntegerField(validators=[MinValueValidator(1)], verbose_name="Degen Qty")
+    pair_quantity = models.PositiveIntegerField(default=1, verbose_name="Qty (Pairs)")
+    unit_price = models.DecimalField(max_digits=13, decimal_places=3, verbose_name="Price per Degen")
     discount_amount = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
-    taxable_value = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
-    tax_rate = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0.00"))
-    cgst_amount = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
-    sgst_amount = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
-    igst_amount = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
     line_total = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
 
     def save(self, *args, **kwargs):
         if self.invoice_id and self.invoice.status != Invoice.Status.DRAFT:
             raise ValidationError("Items on issued or finalized invoices cannot be added or modified.")
+        if not self.pair_quantity or self.pair_quantity < self.quantity:
+            self.pair_quantity = int(self.quantity) * int(self.units_per_degen or 1)
         return super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):
@@ -201,7 +205,15 @@ class InvoiceItem(models.Model):
         return super().delete(*args, **kwargs)
 
     def __str__(self):
-        return f"{self.variant.sku} x {self.quantity}"
+        return f"{self.variant.sku} x {self.quantity} Degen"
+
+    @property
+    def unit_price_kd_parts(self) -> tuple[str, str]:
+        return kd_fils_parts(self.unit_price)
+
+    @property
+    def line_total_kd_parts(self) -> tuple[str, str]:
+        return kd_fils_parts(self.line_total)
 
 
 class CreditNote(TimeStampedModel):
@@ -217,10 +229,6 @@ class CreditNote(TimeStampedModel):
     )
     issue_date = models.DateField(default=timezone.localdate, db_index=True)
     reason = models.TextField(blank=True)
-    taxable_amount = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
-    cgst_total = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
-    sgst_total = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
-    igst_total = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
     total_amount = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="credit_notes")
 
@@ -234,14 +242,8 @@ class CreditNote(TimeStampedModel):
 class CreditNoteItem(models.Model):
     credit_note = models.ForeignKey(CreditNote, on_delete=models.CASCADE, related_name="items")
     variant = models.ForeignKey(ProductVariant, on_delete=models.PROTECT, related_name="credit_note_items")
-    hsn_code = models.CharField(max_length=20, blank=True)
     quantity = models.PositiveIntegerField(validators=[MinValueValidator(1)])
     unit_price = models.DecimalField(max_digits=13, decimal_places=3)
-    tax_rate = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0.00"))
-    taxable_value = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
-    cgst_amount = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
-    sgst_amount = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
-    igst_amount = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
     line_total = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
 
 

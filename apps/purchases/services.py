@@ -53,33 +53,25 @@ def create_purchase_order(
     )
     total = Decimal("0.00")
     disc_total = Decimal("0.00")
-    tax_total = Decimal("0.00")
     for item in items_data:
         qty = int(item["quantity_ordered"])
         cost = money_round(item["unit_cost"])
         disc = money_round(item.get("discount_amount") or Decimal("0.00"))
-        tax_rate = Decimal(str(item.get("tax_rate") or Decimal("0.00")))
         gross = money_round(Decimal(qty) * cost)
-        taxable = max(money_round(gross - disc), Decimal("0.00"))
-        tax_amt = money_round(taxable * tax_rate / Decimal("100.00"))
-        line_total = money_round(taxable + tax_amt)
+        line_total = max(money_round(gross - disc), Decimal("0.00"))
         PurchaseOrderItem.objects.create(
             purchase_order=po,
             variant=item["variant"],
             quantity_ordered=qty,
             unit_cost=cost,
             discount_amount=disc,
-            tax_rate=tax_rate,
-            tax_amount=tax_amt,
             line_total=line_total,
         )
         total += line_total
         disc_total += disc
-        tax_total += tax_amt
     po.discount_total = money_round(disc_total)
-    po.tax_total = money_round(tax_total)
     po.total_amount = money_round(total)
-    po.save(update_fields=["discount_total", "tax_total", "total_amount", "updated_at"])
+    po.save(update_fields=["discount_total", "total_amount", "updated_at"])
     return po
 
 
@@ -126,7 +118,6 @@ def receive_goods(
 
     total = Decimal("0.00")
     disc_total = Decimal("0.00")
-    tax_total = Decimal("0.00")
     for item in items_data:
         variant = item["variant"]
         qty = int(item["quantity_received"])
@@ -134,11 +125,8 @@ def receive_goods(
         missing = int(item.get("missing_quantity") or 0)
         cost = money_round(item["unit_cost"])
         disc = money_round(item.get("discount_amount") or Decimal("0.00"))
-        tax_rate = Decimal(str(item.get("tax_rate") or Decimal("0.00")))
         gross = money_round(Decimal(qty) * cost)
-        taxable = max(money_round(gross - disc), Decimal("0.00"))
-        tax_amt = money_round(taxable * tax_rate / Decimal("100.00"))
-        line_total = money_round(taxable + tax_amt)
+        line_total = max(money_round(gross - disc), Decimal("0.00"))
 
         GoodsReceiptItem.objects.create(
             goods_receipt=grn,
@@ -148,13 +136,10 @@ def receive_goods(
             missing_quantity=missing,
             unit_cost=cost,
             discount_amount=disc,
-            tax_rate=tax_rate,
-            tax_amount=tax_amt,
             line_total=line_total,
         )
         total += line_total
         disc_total += disc
-        tax_total += tax_amt
 
         record_stock_movement(
             variant=variant,
@@ -162,16 +147,15 @@ def receive_goods(
             movement_type=StockMovement.MovementType.PURCHASE,
             quantity=qty,
             reference=f"GRN:{grn.grn_number}",
-            reason="Goods Received",
-            notes=f"Received from {supplier.name}" + (f" (damaged: {damaged}, missing: {missing})" if (damaged or missing) else ""),
+            reason="Stock Received",
+            notes=f"Received {qty} Degen from {supplier.name}" + (f" (damaged: {damaged}, missing: {missing})" if (damaged or missing) else ""),
             user=user,
             request=request,
         )
 
     grn.discount_total = money_round(disc_total)
-    grn.tax_total = money_round(tax_total)
     grn.total_amount = money_round(total)
-    grn.save(update_fields=["discount_total", "tax_total", "total_amount", "updated_at"])
+    grn.save(update_fields=["discount_total", "total_amount", "updated_at"])
 
     if purchase_order is not None:
         ordered_qty = purchase_order.items.aggregate(total=Sum("quantity_ordered"))["total"] or 0

@@ -9,10 +9,10 @@ from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
-from apps.core.models import StoreLocation, StoreSettings
+from apps.core.models import StoreLocation
 from apps.customers.models import Customer
 from apps.expenses.models import Expense
-from apps.finance.services import get_gst_summary, get_ledger_book, get_profit_and_loss
+from apps.finance.services import get_ledger_book, get_profit_and_loss
 from apps.inventory.models import Brand, Category, Product, ProductVariant, StockMovement
 from apps.inventory.services import record_stock_movement
 from apps.invoicing.models import Invoice
@@ -27,23 +27,23 @@ from apps.sales.services import process_sales_return
 
 @pytest.fixture
 def gst_setup(db, owner_user):
-    cat = Category.objects.create(name="GST Footwear")
+    cat = Category.objects.create(name="Wholesale Footwear")
     brand = Brand.objects.create(name="Marina QA")
-    p_5 = Product.objects.create(name="Chappal 5%", category=cat, brand=brand, hsn_code="6402", tax_rate=Decimal("5.00"))
-    p_12 = Product.objects.create(name="Boot 12%", category=cat, brand=brand, hsn_code="6403", tax_rate=Decimal("12.00"))
+    p_5 = Product.objects.create(name="Chappal Line", style_code="CHP-08", category=cat, brand=brand)
+    p_12 = Product.objects.create(name="Boot Line", style_code="BT-09", category=cat, brand=brand)
     v5 = ProductVariant.objects.create(
         product=p_5, size="8", color="Tan", sku="GST-CHP-8-TAN", barcode="8902222000011",
-        cost_price=Decimal("200.00"), wholesale_price=Decimal("300.00"), retail_price=Decimal("400.00"),
+        cost_price=Decimal("200.000"), wholesale_price=Decimal("300.000"),
     )
     v12 = ProductVariant.objects.create(
         product=p_12, size="9", color="Brown", sku="GST-BT-9-BRN", barcode="8902222000028",
-        cost_price=Decimal("500.00"), wholesale_price=Decimal("800.00"), retail_price=Decimal("1000.00"),
+        cost_price=Decimal("500.000"), wholesale_price=Decimal("800.000"),
     )
     record_stock_movement(variant=v5, movement_type=StockMovement.MovementType.OPENING_STOCK, quantity=50, user=owner_user)
     record_stock_movement(variant=v12, movement_type=StockMovement.MovementType.OPENING_STOCK, quantity=50, user=owner_user)
-    c_intra = Customer.objects.create(name="Local KW Shop", customer_type=Customer.CustomerType.WHOLESALE, phone="+96591111111", state_code="KW")
-    c_inter = Customer.objects.create(name="External GCC Shop", customer_type=Customer.CustomerType.WHOLESALE, phone="+96592222222", state_code="SA")
-    c_retail = Customer.objects.create(name="Walkin Retail", customer_type=Customer.CustomerType.RETAIL, phone="+96593333333", state_code="KW")
+    c_intra = Customer.objects.create(name="Local KW Shop", phone="+96591111111", state_code="KW")
+    c_inter = Customer.objects.create(name="External GCC Shop", phone="+96592222222", state_code="SA")
+    c_retail = Customer.objects.create(name="Salmiya Trading", phone="+96593333333", state_code="KW")
     return {"p5": p_5, "p12": p_12, "v5": v5, "v12": v12, "c_intra": c_intra, "c_inter": c_inter, "c_retail": c_retail}
 
 
@@ -73,11 +73,10 @@ def test_phase6_pos_search_payments_duplicate_submit_and_boundaries(db, client, 
             "pos_token": token,
             "customer": c_retail.pk,
             "location": loc.pk,
-            "price_list": "RETAIL",
-            "tax_mode": "EXCLUSIVE",
+            "invoice_type": "CREDIT",
             "variant_id": [v5.pk],
             "qty": ["1"],
-            "unit_price": ["150.00"],  # unauthorized override (default retail 400.00)
+            "unit_price": ["150.000"],  # unauthorized override (default wholesale 300.000)
             "discount_percent": ["0"],
             "amount_paid": "0",
             "payment_mode": "CASH",
@@ -86,20 +85,19 @@ def test_phase6_pos_search_payments_duplicate_submit_and_boundaries(db, client, 
     assert resp_override.status_code == 200
     assert Invoice.objects.count() == 0
 
-    # Valid Billing Staff POS checkout (partial payment via UPI) + duplicate submit guard
+    # Valid Billing Staff POS checkout (partial payment via KNET) + duplicate submit guard
     resp_ok = client.post(
         reverse("sales:pos"),
         {
             "pos_token": token,
             "customer": c_retail.pk,
             "location": loc.pk,
-            "price_list": "RETAIL",
-            "tax_mode": "EXCLUSIVE",
+            "invoice_type": "CREDIT",
             "variant_id": [v5.pk],
             "qty": ["2"],
-            "unit_price": ["400.00"],
+            "unit_price": ["300.000"],
             "discount_percent": ["0"],
-            "amount_paid": "500.000",
+            "amount_paid": "200.000",
             "payment_mode": "KNET",
             "payment_reference": "KNET-QA-01",
         },
@@ -107,9 +105,10 @@ def test_phase6_pos_search_payments_duplicate_submit_and_boundaries(db, client, 
     assert resp_ok.status_code == 302
     assert Invoice.objects.count() == 1
     inv = Invoice.objects.first()
-    # 2 * 400 = 800 + 5% (40) = 840; paid 500 -> PARTIAL, balance 340
-    assert inv.grand_total == Decimal("840.00")
-    assert inv.amount_paid == Decimal("500.00")
+    # 2 * 300.000 = 600.000; paid 200.000 -> PARTIAL, balance 400.000
+    assert inv.grand_total == Decimal("600.000")
+    assert inv.amount_paid == Decimal("200.000")
+    assert inv.balance_due == Decimal("400.000")
     assert inv.status == Invoice.Status.PARTIAL
     assert v5.current_stock == 48
 
@@ -120,11 +119,10 @@ def test_phase6_pos_search_payments_duplicate_submit_and_boundaries(db, client, 
             "pos_token": token,
             "customer": c_retail.pk,
             "location": loc.pk,
-            "price_list": "RETAIL",
-            "tax_mode": "EXCLUSIVE",
+            "invoice_type": "CREDIT",
             "variant_id": [v5.pk],
             "qty": ["2"],
-            "unit_price": ["400.00"],
+            "unit_price": ["300.000"],
             "discount_percent": ["0"],
         },
     )
@@ -140,44 +138,39 @@ def test_phase6_pos_search_payments_duplicate_submit_and_boundaries(db, client, 
     with pytest.raises(ValidationError):
         create_invoice(customer=c_retail, items_data=[{"variant": v5, "quantity": 1, "discount_percent": "120"}], user=owner_user)
     with pytest.raises(ValidationError):
-        create_invoice(customer=c_retail, items_data=[{"variant": v5, "quantity": 1, "unit_price": Decimal("-50.00")}], user=owner_user)
+        create_invoice(customer=c_retail, items_data=[{"variant": v5, "quantity": 1, "unit_price": Decimal("-50.000")}], user=owner_user)
 
     # Inactive variant / inactive product / deleted product / inactive customer MUST be rejected
     inactive_var = ProductVariant.objects.create(
         product=gst_setup["p5"], size="6", color="Grey", sku="GST-INACT-6",
-        cost_price=Decimal("100.00"), wholesale_price=Decimal("200.00"), retail_price=Decimal("300.00"),
+        cost_price=Decimal("100.000"), wholesale_price=Decimal("200.000"),
         is_active=False,
     )
     record_stock_movement(variant=inactive_var, movement_type=StockMovement.MovementType.OPENING_STOCK, quantity=5, user=owner_user)
     with pytest.raises(ValidationError):
         create_invoice(customer=c_retail, items_data=[{"variant": inactive_var, "quantity": 1}], user=owner_user)
 
-    inactive_cust = Customer.objects.create(name="Dormant Cust", customer_type=Customer.CustomerType.RETAIL, phone="9000099999", is_active=False)
+    inactive_cust = Customer.objects.create(name="Dormant Cust", phone="9000099999", is_active=False)
     with pytest.raises(ValidationError):
         create_invoice(customer=inactive_cust, items_data=[{"variant": v12, "quantity": 1}], user=owner_user)
 
 
 # ---------------------------------------------------------------------------
-# PHASE 7: MANUAL GST & INVOICE RECONCILIATION + RETURN OF DISCOUNTED ITEMS
+# PHASE 7: WHOLESALE INVOICE RECONCILIATION + RETURN OF DISCOUNTED ITEMS
 # ---------------------------------------------------------------------------
-def test_phase7_gst_exclusive_inclusive_mixed_rates_discounts_fy_and_discounted_return(db, client, owner_user, gst_setup):
+def test_phase7_wholesale_discounts_fy_and_discounted_return(db, client, owner_user, gst_setup):
     v5 = gst_setup["v5"]
     v12 = gst_setup["v12"]
     c_intra = gst_setup["c_intra"]
     c_inter = gst_setup["c_inter"]
 
-    # Case 1: Mixed tax rates (5% + 12%), Intra-state (MH->MH), item discount + invoice discount
+    # Case 1: Mixed items with item discount + invoice discount (zero tax)
     # v5: 2 * 300 = 600, item disc 10% (60) -> net 540
     # v12: 1 * 800 = 800, item disc 0 -> net 800
-    # total net after line disc = 1340; invoice_discount = 134.00 (10%)
-    # proportional inv disc: v5 gets round(134 * 540 / 1340) = 54.00 -> taxable 486.00 @5%: CGST 12.15, SGST 12.15, line 510.30
-    #                        v12 gets 80.00 -> taxable 720.00 @12%: CGST 43.20, SGST 43.20, line 806.40
-    # Totals: Taxable = 1206.00, CGST = 55.35, SGST = 55.35, IGST = 0.00, Grand Total = 1316.70
+    # subtotal after line disc = 1340; invoice_discount = 134.000 (10%) -> grand_total = 1206.000
     inv1 = create_invoice(
         customer=c_intra,
-        price_list="WHOLESALE",
-        tax_mode=StoreSettings.TaxMode.EXCLUSIVE,
-        invoice_discount=Decimal("134.00"),
+        invoice_discount=Decimal("134.000"),
         items_data=[
             {"variant": v5, "quantity": 2, "discount_percent": "10"},
             {"variant": v12, "quantity": 1},
@@ -185,40 +178,29 @@ def test_phase7_gst_exclusive_inclusive_mixed_rates_discounts_fy_and_discounted_
         user=owner_user,
         issue_now=True,
     )
-    assert inv1.taxable_amount == Decimal("1206.00")
-    assert inv1.cgst_total == Decimal("55.35")
-    assert inv1.sgst_total == Decimal("55.35")
-    assert inv1.igst_total == Decimal("0.00")
-    assert inv1.grand_total == Decimal("1316.70")
-    assert sum(it.taxable_value for it in inv1.items.all()) == inv1.taxable_amount
+    assert inv1.subtotal == Decimal("1400.000")
+    assert inv1.discount_total == Decimal("194.000")
+    assert inv1.grand_total == Decimal("1206.000")
     assert sum(it.line_total for it in inv1.items.all()) == inv1.grand_total
 
-    # BUG PROBE: Full return of ALL items on a discounted invoice!
-    # Returning 2 of v5 and 1 of v12 must credit at most the discounted invoice net (1316.70), NEVER exceed grand_total!
+    # Full return of ALL items on a discounted invoice must credit 1206.000, NEVER exceed grand_total!
     sr_full = process_sales_return(
         invoice=inv1,
         items_data=[{"variant": v5, "quantity": 2}, {"variant": v12, "quantity": 1}],
         user=owner_user,
         reason="Full defective lot",
     )
-    assert sr_full.credit_note.total_amount == Decimal("1316.70")
-    assert inv1.balance_due == Decimal("0.00")
+    assert sr_full.credit_note.total_amount == Decimal("1206.000")
+    assert inv1.balance_due == Decimal("0.000")
 
-    # Case 2: External region (KW->SA) Tax-Inclusive invoice (3-decimal fils rounding)
-    # 1 * v12 retail 1000.000 @12% inclusive -> taxable = 892.857, IGST = 107.143, line_total = 1000.000
+    # Case 2: Standard GCC wholesale invoice (3-decimal fils rounding)
     inv2 = create_invoice(
         customer=c_inter,
-        price_list="RETAIL",
-        tax_mode=StoreSettings.TaxMode.INCLUSIVE,
         items_data=[{"variant": v12, "quantity": 1}],
         user=owner_user,
         issue_now=True,
     )
-    assert inv2.taxable_amount == Decimal("892.857")
-    assert inv2.cgst_total == Decimal("0.000")
-    assert inv2.sgst_total == Decimal("0.000")
-    assert inv2.igst_total == Decimal("107.143")
-    assert inv2.grand_total == Decimal("1000.000")
+    assert inv2.grand_total == Decimal("800.000")
 
     # Case 3: Financial-year boundary (2026-03-31 -> 2025-26, 2026-04-01 -> 2026-27)
     inv_mar = create_invoice(
@@ -258,51 +240,51 @@ def test_phase8_customer_payments_reversal_reallocation_advance_and_refund(db, o
     v12 = gst_setup["v12"]
     cust = gst_setup["c_intra"]
 
-    # Invoice: 2 * 800 = 1600 + 12% GST (192) = 1792.00
-    inv = create_invoice(customer=cust, price_list="WHOLESALE", items_data=[{"variant": v12, "quantity": 2}], user=owner_user, issue_now=True)
-    assert inv.grand_total == Decimal("1792.00")
+    # Invoice: 2 * 800 = 1600.000
+    inv = create_invoice(customer=cust, items_data=[{"variant": v12, "quantity": 2}], user=owner_user, issue_now=True)
+    assert inv.grand_total == Decimal("1600.000")
 
-    # Advance 500 + partial cash 1000 directly on inv -> remaining 792, advance unallocated 500
-    p_adv = record_customer_payment(customer=cust, amount=Decimal("500.00"), payment_mode="KNET", is_advance=True, user=owner_user)
-    p1 = record_customer_payment(customer=cust, invoice=inv, amount=Decimal("1000.00"), payment_mode="CASH", user=owner_user)
+    # Advance 500 + partial cash 1000 directly on inv -> remaining 600, advance unallocated 500
+    p_adv = record_customer_payment(customer=cust, amount=Decimal("500.000"), payment_mode="KNET", is_advance=True, user=owner_user)
+    p1 = record_customer_payment(customer=cust, invoice=inv, amount=Decimal("1000.000"), payment_mode="CASH", user=owner_user)
     inv.refresh_from_db()
-    assert inv.amount_paid == Decimal("1000.00")
-    assert inv.balance_due == Decimal("792.00")
-    assert p_adv.unallocated_amount == Decimal("500.00")
+    assert inv.amount_paid == Decimal("1000.000")
+    assert inv.balance_due == Decimal("600.000")
+    assert p_adv.unallocated_amount == Decimal("500.000")
 
-    # Reverse p1 -> restores inv.amount_paid = 0, inv.status = ISSUED, balance_due = 1792.00
+    # Reverse p1 -> restores inv.amount_paid = 0, inv.status = ISSUED, balance_due = 1600.000
     reverse_customer_payment(payment=p1, user=owner_user, reason="Cheque bounced")
     inv.refresh_from_db()
     p1.refresh_from_db()
     assert p1.is_reversed is True
-    assert inv.amount_paid == Decimal("0.00")
+    assert inv.amount_paid == Decimal("0.000")
     assert inv.status == Invoice.Status.ISSUED
-    assert inv.balance_due == Decimal("1792.00")
+    assert inv.balance_due == Decimal("1600.000")
 
-    # Apply advance 500 -> amount_paid = 500, balance_due = 1292
+    # Apply advance 500 -> amount_paid = 500, balance_due = 1100
     applied = apply_customer_advance(customer=cust, invoice=inv, user=owner_user)
     inv.refresh_from_db()
-    assert applied == Decimal("500.00")
-    assert inv.amount_paid == Decimal("500.00")
-    assert inv.balance_due == Decimal("1292.00")
+    assert applied == Decimal("500.000")
+    assert inv.amount_paid == Decimal("500.000")
+    assert inv.balance_due == Decimal("1100.000")
 
     # Manual Credit Note + Refund exceeding credit note blocked
-    cn = create_credit_note(invoice=inv, items_data=[{"variant": v12, "quantity": 1, "unit_price": Decimal("800.00"), "tax_rate": Decimal("12.00")}], user=owner_user)
-    assert cn.total_amount == Decimal("896.00")
+    cn = create_credit_note(invoice=inv, items_data=[{"variant": v12, "quantity": 1, "unit_price": Decimal("800.000")}], user=owner_user)
+    assert cn.total_amount == Decimal("800.000")
     with pytest.raises(ValidationError):
-        issue_refund(credit_note=cn, amount=Decimal("900.00"), payment_mode="CASH", user=owner_user)
-    issue_refund(credit_note=cn, amount=Decimal("200.00"), payment_mode="CASH", user=owner_user)
+        issue_refund(credit_note=cn, amount=Decimal("900.000"), payment_mode="CASH", user=owner_user)
+    issue_refund(credit_note=cn, amount=Decimal("200.000"), payment_mode="CASH", user=owner_user)
 
     # Manual customer ledger reconciliation:
-    # Invoiced 1792 - CN 896 + Refund 200 - Valid Paid 500 = 596.00
+    # Invoiced 1600 - CN 800 + Refund 200 - Valid Paid 500 = 500.000
     inv.refresh_from_db()
     cust.refresh_from_db()
-    assert inv.balance_due == Decimal("596.00")
-    assert cust.outstanding_balance == Decimal("596.00")
+    assert inv.balance_due == Decimal("500.000")
+    assert cust.outstanding_balance == Decimal("500.000")
 
 
 # ---------------------------------------------------------------------------
-# PHASE 9-12: SUPPLIERS, EXPENSES, ALL 23 REPORTS & FINANCIAL P&L RECONCILIATION
+# PHASE 9-12: SUPPLIERS, EXPENSES, ALL WHOLESALE REPORTS & P&L RECONCILIATION
 # ---------------------------------------------------------------------------
 def test_phase9_to_12_expenses_reports_and_exact_financial_reconciliation(db, client, owner_user, billing_user, storekeeper_user, gst_setup):
     v5 = gst_setup["v5"]
@@ -310,77 +292,70 @@ def test_phase9_to_12_expenses_reports_and_exact_financial_reconciliation(db, cl
     c_intra = gst_setup["c_intra"]
 
     # 1. Supplier transactions: opening 1000, purchase 3000 (cash paid 1200 via BANK, payable left 1800) + return 400 -> payable 2400
-    sup = Supplier.objects.create(name="QA Recon Supplier", phone="9777777777", opening_balance=Decimal("1000.00"))
+    sup = Supplier.objects.create(name="QA Recon Supplier", phone="9777777777", opening_balance=Decimal("1000.000"))
     grn = receive_goods(
         supplier=sup,
-        items_data=[{"variant": v5, "quantity_received": 10, "unit_cost": Decimal("300.00"), "tax_rate": Decimal("0.00")}],
+        items_data=[{"variant": v5, "quantity_received": 10, "unit_cost": Decimal("300.000")}],
         user=owner_user,
     )
-    record_supplier_payment(supplier=sup, goods_receipt=grn, amount=Decimal("1200.00"), payment_mode="BANK", user=owner_user)
-    create_purchase_return(supplier=sup, goods_receipt=grn, items_data=[{"variant": v5, "quantity": 2, "unit_cost": Decimal("200.00")}], user=owner_user)
-    assert sup.outstanding_balance == Decimal("2400.00")
+    record_supplier_payment(supplier=sup, goods_receipt=grn, amount=Decimal("1200.000"), payment_mode="BANK", user=owner_user)
+    create_purchase_return(supplier=sup, goods_receipt=grn, items_data=[{"variant": v5, "quantity": 2, "unit_cost": Decimal("200.000")}], user=owner_user)
+    assert sup.outstanding_balance == Decimal("2400.000")
 
-    # 2. Sales: Credit invoice 2 * v12 (cost 500, wholesale 800, GST 12%) -> taxable 1600, GST 192, grand 1792
-    # Plus return 1 * v12 -> CN taxable 800, GST 96, total 896
-    # Net revenue (ex-tax) = 1600 - 800 = 800.00; COGS = (2 - 1) * 500 = 500.00; Gross Profit = 300.00
-    inv = create_invoice(customer=c_intra, price_list="WHOLESALE", items_data=[{"variant": v12, "quantity": 2}], user=owner_user, issue_now=True)
+    # 2. Sales: Credit invoice 2 * v12 (cost 500, wholesale 800) -> 1600.000
+    # Plus return 1 * v12 -> CN 800.000
+    # Net revenue = 1600 - 800 = 800.000; COGS = (2 - 1) * 500 = 500.000; Gross Profit = 300.000
+    inv = create_invoice(customer=c_intra, items_data=[{"variant": v12, "quantity": 2}], user=owner_user, issue_now=True)
     process_sales_return(invoice=inv, items_data=[{"variant": v12, "quantity": 1}], condition=SalesReturn.Condition.RESTOCK, user=owner_user)
 
-    # Customer cash collection = 400.00 ONLY (out of 896.00 net invoiced -> receivable remaining = 496.00)
-    record_customer_payment(customer=c_intra, invoice=inv, amount=Decimal("400.00"), payment_mode="CASH", user=owner_user)
+    # Customer cash collection = 400.000 ONLY (out of 800.000 net invoiced -> receivable remaining = 400.000)
+    record_customer_payment(customer=c_intra, invoice=inv, amount=Decimal("400.000"), payment_mode="CASH", user=owner_user)
     # KNET receipt 150 advance (bank book)
-    record_customer_payment(customer=c_intra, amount=Decimal("150.00"), payment_mode="KNET", is_advance=True, user=owner_user)
+    record_customer_payment(customer=c_intra, amount=Decimal("150.000"), payment_mode="KNET", is_advance=True, user=owner_user)
 
     # 3. Operating Expense: 180 CASH rent + bad expense upload validation
-    Expense.objects.create(category=Expense.Category.RENT, amount=Decimal("180.00"), payment_mode=Expense.PaymentMode.CASH, notes="Shop tea & cleaning", created_by=owner_user)
+    Expense.objects.create(category=Expense.Category.RENT, amount=Decimal("180.000"), payment_mode=Expense.PaymentMode.CASH, notes="Shop tea & cleaning", created_by=owner_user)
 
     client.force_login(owner_user)
     bad_exe = SimpleUploadedFile("virus.exe", b"MZ...", content_type="application/octet-stream")
     resp_bad_exp = client.post(
         reverse("expenses:expense_list"),
-        {"expense_date": date.today().isoformat(), "category": "RENT", "amount": "100.00", "payment_mode": "CASH", "receipt_attachment": bad_exe},
+        {"expense_date": date.today().isoformat(), "category": "RENT", "amount": "100.000", "payment_mode": "CASH", "receipt_attachment": bad_exe},
     )
     assert resp_bad_exp.status_code == 200
     assert Expense.objects.count() == 1  # rejected!
 
     # Zero / negative expense rejected at validation
-    bad_amt = Expense(category=Expense.Category.OTHER, amount=Decimal("0.00"), payment_mode=Expense.PaymentMode.CASH, created_by=owner_user)
+    bad_amt = Expense(category=Expense.Category.OTHER, amount=Decimal("0.000"), payment_mode=Expense.PaymentMode.CASH, created_by=owner_user)
     with pytest.raises(ValidationError):
         bad_amt.full_clean()
 
     # 4. Exact Financial P&L Reconciliation (Sales Revenue != Cash Collected, Purchases != Expenses):
     pnl = get_profit_and_loss()
-    assert pnl["gross_sales_taxable"] == Decimal("1600.00")
-    assert pnl["returns_taxable"] == Decimal("800.00")
-    assert pnl["net_revenue"] == Decimal("800.00")
-    assert pnl["cogs"] == Decimal("500.00")
-    assert pnl["gross_profit"] == Decimal("300.00")
-    assert pnl["total_expenses"] == Decimal("180.00")  # excludes supplier purchase 3000 & supplier payment 1200!
-    assert pnl["net_profit"] == Decimal("120.00")
+    assert pnl["gross_sales"] == Decimal("1600.000")
+    assert pnl["returns_total"] == Decimal("800.000")
+    assert pnl["net_revenue"] == Decimal("800.000")
+    assert pnl["cogs"] == Decimal("500.000")
+    assert pnl["gross_profit"] == Decimal("300.000")
+    assert pnl["total_expenses"] == Decimal("180.000")  # excludes supplier purchase 3000 & supplier payment 1200!
+    assert pnl["net_profit"] == Decimal("120.000")
 
-    # Cash book = +400 customer cash - 180 cash expense = 220.00
+    # Cash book = +400 customer cash - 180 cash expense = 220.000
     cash_book = get_ledger_book(modes=("CASH",))
-    assert cash_book["total_in"] == Decimal("400.00")
-    assert cash_book["total_out"] == Decimal("180.00")
-    assert cash_book["closing_balance"] == Decimal("220.00")
+    assert cash_book["total_in"] == Decimal("400.000")
+    assert cash_book["total_out"] == Decimal("180.000")
+    assert cash_book["closing_balance"] == Decimal("220.000")
 
-    # Bank book (BANK + KNET + CHEQUE + OTHER) = +150 KNET - 1200 BANK supplier payment = -1050.00
+    # Bank book (BANK + KNET + CHEQUE + OTHER) = +150 KNET - 1200 BANK supplier payment = -1050.000
     bank_book = get_ledger_book(modes=("BANK", "KNET", "CHEQUE", "OTHER"))
-    assert bank_book["total_in"] == Decimal("150.00")
-    assert bank_book["total_out"] == Decimal("1200.00")
-    assert bank_book["closing_balance"] == Decimal("-1050.00")
+    assert bank_book["total_in"] == Decimal("150.000")
+    assert bank_book["total_out"] == Decimal("1200.000")
+    assert bank_book["closing_balance"] == Decimal("-1050.000")
 
-    # GST Summary: Outward 1600 taxable (96 CGST + 96 SGST) - CN 800 taxable (48 CGST + 48 SGST) -> net taxable 800, net GST 96
-    gst = get_gst_summary()
-    assert gst["net_taxable"] == Decimal("800.00")
-    assert gst["net_cgst"] == Decimal("48.00")
-    assert gst["net_sgst"] == Decimal("48.00")
-    assert gst["net_total_gst"] == Decimal("96.00")
-
-    # 5. Test ALL 23 Reports: HTML render, search filter, pagination, CSV export, Excel export, role permissions
+    # 5. Test ALL Wholesale Reports: HTML render, search filter, pagination, CSV export, Excel export, role permissions
     for card in REPORT_CARDS:
         key = card["key"]
-        r_html = client.get(reverse("reports:detail", args=[key]), {"q": "GST-BT-9"})
+        r_html = client.get(reverse("reports:detail", args=[key]), {"q": "BT-09"})
         assert r_html.status_code == 200
         r_csv = client.get(reverse("reports:detail", args=[key]), {"export": "csv"})
         assert r_csv.status_code == 200 and "text/csv" in r_csv["Content-Type"]

@@ -31,16 +31,14 @@ def test_store_settings_update_creates_audit_log(client, owner_user, store_setti
     resp = client.post(
         reverse("core:store_settings"),
         {
-            "store_name": "MARINA SHOES INDIA",
-            "tagline": "Wholesale & Retail Footwear",
-            "tax_registration_no": "KW-CR-204891",
+            "store_name": "MARINA SHOES KUWAIT",
+            "tagline": "Wholesale Footwear Trading",
             "state_code": "KW",
             "address": "Salmiya, Kuwait",
             "phone": "+96525718400",
             "email": "info@marinashoes.kw",
             "currency_code": "KWD",
             "currency_symbol": "KD",
-            "default_tax_mode": "EXCLUSIVE",
             "allow_negative_stock": True,
             "financial_year_start_month": 4,
             "invoice_prefix": "MS",

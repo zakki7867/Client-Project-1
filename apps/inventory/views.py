@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.core.exceptions import ValidationError
-from django.db.models import Count, Q
+from django.db import transaction
+from django.db.models import F, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -17,6 +18,7 @@ from .forms import (
     BrandForm,
     CategoryForm,
     CountLineFormSet,
+    ProductCreateForm,
     ProductForm,
     ProductImportForm,
     ProductVariantForm,
@@ -29,6 +31,7 @@ from .models import Brand, Category, Product, ProductVariant, StockCount, StockM
 from .services import (
     InsufficientStockError,
     get_low_stock_variants,
+    get_out_of_stock_variants,
     import_products_from_file,
     record_stock_count,
     record_stock_movement,
@@ -50,34 +53,32 @@ INVENTORY_WRITE_ROLES = (
 
 class ProductListView(RoleRequiredMixin, ListView):
     allowed_roles = INVENTORY_READ_ROLES
-    model = Product
+    model = ProductVariant
     template_name = "inventory/product_list.html"
-    context_object_name = "products"
-    paginate_by = 25
+    context_object_name = "variants"
+    paginate_by = 30
 
     def get_queryset(self):
-        qs = Product.objects.select_related("category", "brand").annotate(
-            variant_count=Count("variants", filter=Q(variants__is_deleted=False), distinct=True)
-        )
+        qs = ProductVariant.objects.select_related("product", "product__category", "product__brand").with_stock()
         q = self.request.GET.get("q", "").strip()
         category_id = self.request.GET.get("category", "").strip()
-        brand_id = self.request.GET.get("brand", "").strip()
-        gender = self.request.GET.get("gender", "").strip()
+        stock_filter = self.request.GET.get("stock_status", "").strip()
         if q:
             qs = qs.filter(
-                Q(name__icontains=q)
-                | Q(style_code__icontains=q)
-                | Q(hsn_code__icontains=q)
-                | Q(variants__sku__icontains=q)
-                | Q(variants__barcode__icontains=q)
-            ).distinct()
+                Q(product__name__icontains=q)
+                | Q(product__style_code__icontains=q)
+                | Q(sku__icontains=q)
+                | Q(barcode__icontains=q)
+                | Q(color__icontains=q)
+                | Q(size__icontains=q)
+            )
         if category_id:
-            qs = qs.filter(category_id=category_id)
-        if brand_id:
-            qs = qs.filter(brand_id=brand_id)
-        if gender:
-            qs = qs.filter(gender=gender)
-        return qs.order_by("name")
+            qs = qs.filter(product__category_id=category_id)
+        if stock_filter == "low":
+            qs = qs.filter(calculated_stock__gt=0, calculated_stock__lte=F("reorder_level"))
+        elif stock_filter == "out":
+            qs = qs.filter(calculated_stock__lte=0)
+        return qs.order_by("product__name", "product__style_code", "size", "color")
 
     def get_template_names(self):
         if self.request.headers.get("HX-Request"):
@@ -87,32 +88,57 @@ class ProductListView(RoleRequiredMixin, ListView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         ctx["categories"] = Category.objects.all()
-        ctx["brands"] = Brand.objects.all()
-        ctx["genders"] = Product.Gender.choices
         ctx["low_stock_count"] = get_low_stock_variants().count()
+        ctx["out_of_stock_count"] = get_out_of_stock_variants().count()
         return ctx
 
 
 class ProductCreateView(RoleRequiredMixin, CreateView):
     allowed_roles = INVENTORY_WRITE_ROLES
     model = Product
-    form_class = ProductForm
+    form_class = ProductCreateForm
     template_name = "inventory/product_form.html"
 
     def get_success_url(self):
         return reverse("inventory:product_detail", kwargs={"pk": self.object.pk})
 
+    @transaction.atomic
     def form_valid(self, form):
         resp = super().form_valid(form)
+        cd = form.cleaned_data
+        cost_price = cd.get("cost_price")
+        wholesale_price = cd.get("wholesale_price")
+        if cost_price is not None or wholesale_price is not None or (cd.get("opening_stock") or 0) > 0:
+            variant = ProductVariant.objects.create(
+                product=self.object,
+                size=cd.get("initial_size") or "Assorted",
+                color=cd.get("initial_color") or "Standard",
+                sku=(cd.get("initial_sku") or "").strip(),
+                cost_price=cost_price or 0,
+                wholesale_price=wholesale_price or 0,
+                reorder_level=cd.get("reorder_level") if cd.get("reorder_level") is not None else 10,
+            )
+            opening = cd.get("opening_stock") or 0
+            if opening > 0:
+                record_stock_movement(
+                    variant=variant,
+                    location=StoreLocation.get_default(),
+                    movement_type=StockMovement.MovementType.OPENING_STOCK,
+                    quantity=opening,
+                    reference=f"INIT:{self.object.style_code or variant.sku}",
+                    reason="Initial Opening Stock (Degen)",
+                    user=self.request.user,
+                    request=self.request,
+                )
         log_audit(
             user=self.request.user,
             action=AuditLog.Action.CREATE,
             instance=self.object,
-            changes={"name": self.object.name, "hsn_code": self.object.hsn_code},
+            changes={"name": self.object.name, "style_code": self.object.style_code, "units_per_degen": self.object.units_per_degen},
             request=self.request,
-            notes="Created product",
+            notes="Created wholesale product",
         )
-        messages.success(self.request, f"Product '{self.object.name}' created. Add variants below.")
+        messages.success(self.request, f"Product '{self.object.name}' saved successfully.")
         return resp
 
 
@@ -218,7 +244,7 @@ class VariantUpdateView(RoleRequiredMixin, UpdateView):
             user=self.request.user,
             action=AuditLog.Action.UPDATE,
             instance=self.object,
-            changes={"sku": self.object.sku, "wholesale": self.object.wholesale_price, "retail": self.object.retail_price},
+            changes={"sku": self.object.sku, "wholesale_price": self.object.wholesale_price},
             request=self.request,
             notes="Updated variant",
         )
@@ -394,7 +420,16 @@ class LowStockListView(RoleRequiredMixin, ListView):
     context_object_name = "variants"
 
     def get_queryset(self):
-        return get_low_stock_variants()
+        status_filter = self.request.GET.get("filter", "").strip()
+        if status_filter == "out":
+            return get_out_of_stock_variants().order_by("product__name", "sku")
+        return get_low_stock_variants().order_by("calculated_stock", "product__name", "sku")
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["low_count"] = get_low_stock_variants().filter(calculated_stock__gt=0).count()
+        ctx["out_count"] = get_out_of_stock_variants().count()
+        return ctx
 
 
 class CategoryBrandManageView(RoleRequiredMixin, View):

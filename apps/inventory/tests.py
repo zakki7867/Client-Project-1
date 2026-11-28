@@ -26,8 +26,7 @@ def sample_variant(db):
         style_code="MS-LP-01",
         category=cat,
         brand=brand,
-        hsn_code="6403",
-        tax_rate=Decimal("12.00"),
+        units_per_degen=24,
     )
     return ProductVariant.objects.create(
         product=product,
@@ -35,9 +34,8 @@ def sample_variant(db):
         color="Tan",
         sku="MS-LP01-42-TAN",
         barcode="890123456001",
-        cost_price=Decimal("15.00"),
-        wholesale_price=Decimal("22.00"),
-        retail_price=Decimal("30.00"),
+        cost_price=Decimal("15.000"),
+        wholesale_price=Decimal("22.000"),
         reorder_level=5,
     )
 
@@ -213,16 +211,18 @@ def test_multi_location_transfer_stock_count_and_csv_import(sample_variant, stor
     assert sample_variant.current_stock_at(main) == 6
     assert sc.items.first().variance_quantity == -1
 
-    # CSV import creates product, auto-generates SKU if blank, and posts opening stock
+    # CSV import creates wholesale product with configurable Units/Degen, auto-generates SKU, and posts opening stock
     csv_bytes = (
-        b"Product,Brand,Category,Gender,HSN,GST%,Size,Color,SKU,Cost,Wholesale,Retail,Reorder Level,Opening Stock\n"
-        b"Metro Slip-On,Marina,Loafers,MEN,6403,12,41,Black,,100,150,220,3,8\n"
+        b"Product,Model No,Brand,Category,Units Per Degen,Gender,Size,Color,SKU,Cost,Wholesale,Reorder Level,Opening Stock\n"
+        b"Metro Slip-On,HA-88,Marina,Loafers,12,MEN,41,Black,,18.000,24.000,3,8\n"
     )
     res = import_products_from_file(SimpleUploadedFile("catalog.csv", csv_bytes, content_type="text/csv"), user=storekeeper_user)
     assert res["created"] == 1
     imported = ProductVariant.objects.get(product__name="Metro Slip-On")
     assert imported.sku != ""
+    assert imported.units_per_degen == 12
     assert imported.current_stock == 8
+    assert imported.current_pairs == 96
 
 
 @pytest.mark.django_db
@@ -231,6 +231,6 @@ def test_catalog_import_rejects_corrupted_xlsx_and_negative_prices(storekeeper_u
     with pytest.raises(ValidationError):
         import_products_from_file(bad_xlsx, user=storekeeper_user)
 
-    neg_csv = b"Product,Brand,Category,Size,Color,Cost,Wholesale,Retail\nBadShoe,Marina,Loafers,42,Black,-10,50,80\n"
+    neg_csv = b"Product,Brand,Category,Size,Color,Cost,Wholesale\nBadShoe,Marina,Loafers,42,Black,-10,50\n"
     with pytest.raises(ValidationError):
         import_products_from_file(SimpleUploadedFile("neg.csv", neg_csv, content_type="text/csv"), user=storekeeper_user)

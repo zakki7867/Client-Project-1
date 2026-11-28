@@ -107,6 +107,8 @@ DATABASES = {
         else env.db_url_config(f"sqlite:///{BASE_DIR / 'db.sqlite3'}")
     ),
 }
+if "postgresql" in DATABASES["default"].get("ENGINE", ""):
+    DATABASES["default"].setdefault("OPTIONS", {}).setdefault("connect_timeout", 3)
 
 AUTH_USER_MODEL = "accounts.User"
 

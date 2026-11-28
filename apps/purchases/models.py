@@ -54,7 +54,6 @@ class Supplier(SoftDeleteModel):
     contact_person = models.CharField(max_length=120, blank=True)
     phone = models.CharField(max_length=40, db_index=True)
     email = models.EmailField(blank=True)
-    gstin = models.CharField(max_length=20, blank=True, verbose_name="Tax ID / CR No.")
     address = models.TextField(blank=True)
     state_code = models.CharField(max_length=10, default="KW", verbose_name="Governorate / Region")
     opening_balance = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
@@ -112,7 +111,6 @@ class PurchaseOrder(TimeStampedModel):
     expected_date = models.DateField(null=True, blank=True)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ORDERED, db_index=True)
     discount_total = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
-    tax_total = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
     total_amount = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
     notes = models.TextField(blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="purchase_orders")
@@ -130,8 +128,6 @@ class PurchaseOrderItem(models.Model):
     quantity_ordered = models.PositiveIntegerField(validators=[MinValueValidator(1)])
     unit_cost = models.DecimalField(max_digits=13, decimal_places=3, validators=[MinValueValidator(Decimal("0.000"))])
     discount_amount = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
-    tax_rate = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0.00"))
-    tax_amount = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
     line_total = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
 
     def __str__(self):
@@ -153,7 +149,6 @@ class GoodsReceipt(TimeStampedModel):
     due_date = models.DateField(null=True, blank=True, db_index=True)
     supplier_invoice_no = models.CharField(max_length=60, blank=True)
     discount_total = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
-    tax_total = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
     total_amount = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
     amount_paid = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
     notes = models.TextField(blank=True)
@@ -178,8 +173,6 @@ class GoodsReceiptItem(models.Model):
     missing_quantity = models.PositiveIntegerField(default=0)
     unit_cost = models.DecimalField(max_digits=13, decimal_places=3, validators=[MinValueValidator(Decimal("0.000"))])
     discount_amount = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
-    tax_rate = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0.00"))
-    tax_amount = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
     line_total = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
 
     def __str__(self):

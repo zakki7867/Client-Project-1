@@ -26,32 +26,39 @@
   </div>
 
   <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
-    <div class="px-4 py-3 border-b border-slate-200 font-semibold text-slate-800">{% trans "Recent Stock Movements" %}</div>
+    <div class="px-4 py-3 border-b border-slate-200 font-semibold text-slate-800">{% trans "Stock Movement History (Degen)" %}</div>
     <table class="w-full text-left text-sm">
       <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
         <tr>
-          <th class="px-4 py-3 font-semibold">{% trans "Time" %}</th>
-          <th class="px-4 py-3 font-semibold">SKU</th>
-          <th class="px-4 py-3 font-semibold">{% trans "Type" %}</th>
-          <th class="px-4 py-3 font-semibold">{% trans "Delta" %}</th>
-          <th class="px-4 py-3 font-semibold">{% trans "User" %}</th>
+          <th class="px-3 py-3 font-semibold">{% trans "Date & Time" %}</th>
+          <th class="px-3 py-3 font-semibold">{% trans "Product / Model" %}</th>
+          <th class="px-3 py-3 font-semibold">{% trans "Movement Type" %}</th>
+          <th class="px-3 py-3 font-semibold text-right">{% trans "Added" %}</th>
+          <th class="px-3 py-3 font-semibold text-right">{% trans "Removed" %}</th>
+          <th class="px-3 py-3 font-semibold text-right">{% trans "Prev" %}</th>
+          <th class="px-3 py-3 font-semibold text-right">{% trans "New" %}</th>
+          <th class="px-3 py-3 font-semibold">{% trans "Ref / Reason" %}</th>
+          <th class="px-3 py-3 font-semibold">{% trans "User" %}</th>
         </tr>
       </thead>
       <tbody class="divide-y divide-slate-100">
         {% for m in recent_movements %}
         <tr class="hover:bg-slate-50">
-          <td class="px-4 py-3 whitespace-nowrap text-xs text-slate-500">{{ m.created_at|date:"Y-m-d H:i" }}</td>
-          <td class="px-4 py-3 font-mono text-xs font-semibold">
-            <a href="{% url 'inventory:variant_history' m.variant_id %}" class="text-sky-700 hover:underline">{{ m.variant.sku }}</a>
+          <td class="px-3 py-3 whitespace-nowrap text-xs text-slate-500">{{ m.created_at|date:"Y-m-d H:i" }}</td>
+          <td class="px-3 py-3 text-xs">
+            <a href="{% url 'inventory:variant_history' m.variant_id %}" class="font-semibold text-sky-700 hover:underline">{{ m.variant.product.name }}</a>
+            <div class="font-mono text-slate-400">{{ m.variant.product.style_code|default:m.variant.sku }}</div>
           </td>
-          <td class="px-4 py-3">{{ m.get_movement_type_display }}</td>
-          <td class="px-4 py-3 font-bold {% if m.signed_quantity >= 0 %}text-emerald-700{% else %}text-rose-700{% endif %}">
-            {% if m.signed_quantity > 0 %}+{% endif %}{{ m.signed_quantity }}
-          </td>
-          <td class="px-4 py-3">{{ m.user.username }}</td>
+          <td class="px-3 py-3 text-xs">{{ m.get_movement_type_display }}</td>
+          <td class="px-3 py-3 text-right font-semibold text-emerald-700">{% if m.quantity_added %}+{{ m.quantity_added }}{% else %}—{% endif %}</td>
+          <td class="px-3 py-3 text-right font-semibold text-rose-700">{% if m.quantity_removed %}-{{ m.quantity_removed }}{% else %}—{% endif %}</td>
+          <td class="px-3 py-3 text-right text-slate-500">{{ m.previous_stock }}</td>
+          <td class="px-3 py-3 text-right font-bold text-slate-900">{{ m.new_stock }}</td>
+          <td class="px-3 py-3 text-xs text-slate-600">{{ m.reference }}{% if m.reason %} &middot; {{ m.reason }}{% endif %}</td>
+          <td class="px-3 py-3 text-xs">{{ m.user.username }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="5" class="px-4 py-6 text-center text-slate-500">{% trans "No stock movements yet." %}</td></tr>
+        <tr><td colspan="9" class="px-4 py-6 text-center text-slate-500">{% trans "No stock movements yet." %}</td></tr>
         {% endfor %}
       </tbody>
     </table>

@@ -5,7 +5,7 @@
 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
   <div>
     <h1 class="text-2xl font-bold text-slate-900">{{ order.order_number }}</h1>
-    <p class="text-sm text-slate-500">{% trans "Customer:" %} {{ order.customer.name }} &middot; {% trans "Price List:" %} {{ order.get_price_list_display }} &middot; {% trans "Status:" %} <span class="font-semibold">{{ order.get_status_display }}</span></p>
+    <p class="text-sm text-slate-500">{% trans "Customer:" %} {{ order.customer.name }} &middot; {% trans "Status:" %} <span class="font-semibold">{{ order.get_status_display }}</span></p>
   </div>
   <div class="flex flex-wrap gap-2">
     {% if order.invoice %}
@@ -22,7 +22,7 @@
 <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
   <table class="w-full text-left text-sm">
     <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
-      <tr><th class="px-4 py-3">SKU</th><th class="px-4 py-3">{% trans "Item" %}</th><th class="px-4 py-3 text-right">{% trans "Qty" %}</th><th class="px-4 py-3 text-right">{% trans "Unit Price" %}</th><th class="px-4 py-3 text-right">{% trans "Disc %" %}</th><th class="px-4 py-3 text-right">{% trans "Total" %}</th></tr>
+      <tr><th class="px-4 py-3">SKU</th><th class="px-4 py-3">{% trans "Item" %}</th><th class="px-4 py-3 text-right">{% trans "Degen Qty" %}</th><th class="px-4 py-3 text-right">{% trans "Price / Degen" %}</th><th class="px-4 py-3 text-right">{% trans "Disc %" %}</th><th class="px-4 py-3 text-right">{% trans "Total" %}</th></tr>
     </thead>
     <tbody class="divide-y divide-slate-100">
       {% for it in order.items.all %}
@@ -37,7 +37,7 @@
       {% endfor %}
     </tbody>
     <tfoot class="bg-slate-50 font-bold">
-      <tr><td colspan="5" class="px-4 py-3 text-right">{% trans "Order Total (Pre-Tax)" %}</td><td class="px-4 py-3 text-right">{{ store_settings.currency_symbol|default:"KD" }} {{ order.grand_total }}</td></tr>
+      <tr><td colspan="5" class="px-4 py-3 text-right">{% trans "Order Total" %}</td><td class="px-4 py-3 text-right">{{ store_settings.currency_symbol|default:"KD" }} {{ order.grand_total }}</td></tr>
     </tfoot>
   </table>
 </div>

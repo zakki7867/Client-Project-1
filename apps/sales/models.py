@@ -5,14 +5,9 @@ from django.db import models
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
-from apps.core.models import StoreLocation, StoreSettings, TimeStampedModel
+from apps.core.models import StoreLocation, TimeStampedModel
 from apps.customers.models import Customer
 from apps.inventory.models import ProductVariant
-
-
-class PriceList(models.TextChoices):
-    WHOLESALE = "WHOLESALE", _("Wholesale")
-    RETAIL = "RETAIL", _("Retail")
 
 
 class SalesOrder(TimeStampedModel):
@@ -25,8 +20,6 @@ class SalesOrder(TimeStampedModel):
     order_number = models.CharField(max_length=40, unique=True, db_index=True)
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="sales_orders")
     location = models.ForeignKey(StoreLocation, on_delete=models.PROTECT, null=True, blank=True, related_name="sales_orders")
-    price_list = models.CharField(max_length=15, choices=PriceList.choices, default=PriceList.WHOLESALE)
-    tax_mode = models.CharField(max_length=15, choices=StoreSettings.TaxMode.choices, default=StoreSettings.TaxMode.EXCLUSIVE)
     order_date = models.DateField(default=timezone.localdate, db_index=True)
     status = models.CharField(max_length=15, choices=Status.choices, default=Status.CONFIRMED, db_index=True)
     subtotal = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
@@ -92,7 +85,6 @@ class SalesReturnItem(models.Model):
     variant = models.ForeignKey(ProductVariant, on_delete=models.PROTECT, related_name="sales_return_items")
     quantity = models.PositiveIntegerField(validators=[MinValueValidator(1)])
     unit_price = models.DecimalField(max_digits=13, decimal_places=3)
-    tax_rate = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0.00"))
     line_total = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
 
 

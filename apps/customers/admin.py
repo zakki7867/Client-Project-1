@@ -4,6 +4,6 @@ from .models import Customer
 
 @admin.register(Customer)
 class CustomerAdmin(admin.ModelAdmin):
-    list_display = ("name", "customer_type", "phone", "state_code", "credit_limit", "is_deleted")
-    list_filter = ("customer_type", "is_deleted")
-    search_fields = ("name", "phone", "gstin")
+    list_display = ("name", "phone", "state_code", "credit_limit", "is_deleted")
+    list_filter = ("is_deleted",)
+    search_fields = ("name", "phone", "city")

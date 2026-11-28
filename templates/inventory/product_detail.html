@@ -6,7 +6,7 @@
   <div>
     <div class="text-xs uppercase tracking-wider text-slate-400">{{ product.brand.name }} &middot; {{ product.category.name }}</div>
     <h1 class="text-2xl font-bold text-slate-900">{{ product.name }}</h1>
-    <p class="text-sm text-slate-500">{% trans "Code:" %} {{ product.hsn_code|default:"—" }} &middot; {% trans "Tax:" %} {{ product.tax_rate }}% &middot; {% trans "Unit:" %} {{ product.unit }}</p>
+    <p class="text-sm text-slate-500">{% trans "Model No.:" %} <span class="font-mono font-semibold text-slate-700">{{ product.style_code|default:"—" }}</span> &middot; {% trans "Units per Degen:" %} <strong>{{ product.units_per_degen }} {% trans "pairs" %}</strong> &middot; {% trans "Status:" %} {{ product.get_status_display }} &middot; {% trans "Created:" %} {{ product.created_at|date:"Y-m-d" }}</p>
   </div>
   <div class="flex flex-wrap gap-2">
     <a href="{% url 'inventory:product_list' %}" class="px-3.5 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">{% trans "All Products" %}</a>
@@ -21,18 +21,17 @@
 </div>
 
 <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto mb-6">
-  <div class="px-4 py-3 border-b border-slate-200 font-semibold text-slate-800">{% trans "Size & Color Variants" %}</div>
+  <div class="px-4 py-3 border-b border-slate-200 font-semibold text-slate-800">{% trans "Wholesale Packs & Stock (Degen)" %}</div>
   <table class="w-full text-left text-sm">
     <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
       <tr>
         <th class="px-4 py-3 font-semibold">SKU</th>
         <th class="px-4 py-3 font-semibold">{% trans "Size / Color" %}</th>
         {% if user.is_owner or user.is_manager or user.is_storekeeper %}
-        <th class="px-4 py-3 font-semibold">{% trans "Cost" %}</th>
+        <th class="px-4 py-3 font-semibold">{% trans "Cost / Degen" %}</th>
         {% endif %}
-        <th class="px-4 py-3 font-semibold">{% trans "Wholesale" %}</th>
-        <th class="px-4 py-3 font-semibold">{% trans "Retail" %}</th>
-        <th class="px-4 py-3 font-semibold">{% trans "Stock" %}</th>
+        <th class="px-4 py-3 font-semibold">{% trans "Selling Price / Degen" %}</th>
+        <th class="px-4 py-3 font-semibold">{% trans "Stock (Degen / Pairs)" %}</th>
         <th class="px-4 py-3 font-semibold text-right">{% trans "Actions" %}</th>
       </tr>
     </thead>
@@ -40,15 +39,14 @@
       {% for v in variants %}
       <tr class="hover:bg-slate-50">
         <td class="px-4 py-3 font-mono text-xs font-semibold">{{ v.sku }}</td>
-        <td class="px-4 py-3">{% trans "Size" %} {{ v.size }} &middot; {{ v.color }}</td>
+        <td class="px-4 py-3">{{ v.size }} &middot; {{ v.color }}</td>
         {% if user.is_owner or user.is_manager or user.is_storekeeper %}
         <td class="px-4 py-3">{{ store_settings.currency_symbol|default:"KD" }} {{ v.cost_price }}</td>
         {% endif %}
         <td class="px-4 py-3 font-medium">{{ store_settings.currency_symbol|default:"KD" }} {{ v.wholesale_price }}</td>
-        <td class="px-4 py-3">{{ store_settings.currency_symbol|default:"KD" }} {{ v.retail_price }}</td>
         <td class="px-4 py-3">
-          <span class="px-2 py-0.5 rounded-full text-xs font-semibold {% if v.is_low_stock %}bg-amber-100 text-amber-800{% else %}bg-emerald-100 text-emerald-800{% endif %}">
-            {{ v.current_stock }} ({% trans "Min" %} {{ v.reorder_level }})
+          <span class="px-2 py-0.5 rounded-full text-xs font-semibold {% if v.is_out_of_stock %}bg-rose-100 text-rose-800{% elif v.is_low_stock %}bg-amber-100 text-amber-800{% else %}bg-emerald-100 text-emerald-800{% endif %}">
+            {{ v.current_stock }} {% trans "Degen" %} ({{ v.current_pairs }} {% trans "pairs" %}) &middot; {% trans "Min" %} {{ v.reorder_level }}
           </span>
         </td>
         <td class="px-4 py-3 text-right space-x-2 whitespace-nowrap">
@@ -61,7 +59,7 @@
       </tr>
       {% empty %}
       <tr>
-        <td colspan="7" class="px-4 py-6 text-center text-slate-500">{% trans "No variants added yet." %}</td>
+        <td colspan="6" class="px-4 py-6 text-center text-slate-500">{% trans "No wholesale packs added yet. Add one below." %}</td>
       </tr>
       {% endfor %}
     </tbody>

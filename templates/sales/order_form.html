@@ -9,21 +9,21 @@
     {% if form.non_field_errors %}<div class="p-3 rounded bg-rose-50 text-rose-700 text-sm">{{ form.non_field_errors }}</div>{% endif %}
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
       <div><label class="block text-sm font-medium mb-1">{% trans "Customer" %}</label>{{ form.customer }}</div>
-      <div><label class="block text-sm font-medium mb-1">{% trans "Price List" %}</label>{{ form.price_list }}</div>
+      <div><label class="block text-sm font-medium mb-1">{% trans "Location" %}</label>{{ form.location }}</div>
       <div><label class="block text-sm font-medium mb-1">{% trans "Order Date" %}</label>{{ form.order_date }}</div>
       <div class="sm:col-span-3"><label class="block text-sm font-medium mb-1">{% trans "Notes" %}</label>{{ form.notes }}</div>
     </div>
 
     <div>
       <div class="flex items-center justify-between mb-2">
-        <h2 class="font-semibold text-slate-800">{% trans "Line Items" %}</h2>
+        <h2 class="font-semibold text-slate-800">{% trans "Wholesale Line Items (Degen)" %}</h2>
         <button type="button" onclick="addFormsetRow('items', 'so-items-body', 'so-empty-row')" class="px-3 py-1.5 bg-slate-800 text-white rounded text-xs font-semibold">{% trans "+ Add Row" %}</button>
       </div>
       {{ formset.management_form }}
       <div class="overflow-x-auto border border-slate-200 rounded-lg">
         <table class="w-full text-sm">
           <thead class="bg-slate-50 text-slate-600">
-            <tr><th class="px-3 py-2 text-left">{% trans "Variant" %}</th><th class="px-3 py-2 text-left w-24">{% trans "Qty" %}</th><th class="px-3 py-2 text-left w-32">{% trans "Price (Auto)" %}</th><th class="px-3 py-2 text-left w-28">{% trans "Disc %" %}</th></tr>
+            <tr><th class="px-3 py-2 text-left">{% trans "Product / SKU" %}</th><th class="px-3 py-2 text-left w-28">{% trans "Degen Qty" %}</th><th class="px-3 py-2 text-left w-36">{% trans "Price / Degen (KD)" %}</th><th class="px-3 py-2 text-left w-28">{% trans "Disc %" %}</th></tr>
           </thead>
           <tbody id="so-items-body">
             {% for f in formset %}

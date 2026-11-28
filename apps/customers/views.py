@@ -1,6 +1,7 @@
 from decimal import Decimal
 from django.contrib import messages
 from django.db.models import Q
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.views import View
@@ -28,11 +29,8 @@ class CustomerListView(RoleRequiredMixin, ListView):
     def get_queryset(self):
         qs = Customer.objects.with_balances()
         q = self.request.GET.get("q", "").strip()
-        ctype = self.request.GET.get("type", "").strip()
         if q:
-            qs = qs.filter(Q(name__icontains=q) | Q(phone__icontains=q) | Q(gstin__icontains=q) | Q(city__icontains=q))
-        if ctype:
-            qs = qs.filter(customer_type=ctype)
+            qs = qs.filter(Q(name__icontains=q) | Q(phone__icontains=q) | Q(address__icontains=q) | Q(city__icontains=q))
         return qs
 
 
@@ -49,12 +47,52 @@ class CustomerCreateView(RoleRequiredMixin, CreateView):
             user=self.request.user,
             action=AuditLog.Action.CREATE,
             instance=self.object,
-            changes={"name": self.object.name, "type": self.object.customer_type},
+            changes={"name": self.object.name, "phone": self.object.phone},
             request=self.request,
-            notes="Created customer",
+            notes="Created wholesale customer",
         )
         messages.success(self.request, f"Customer '{self.object.name}' added.")
         return resp
+
+
+class CustomerQuickCreateView(RoleRequiredMixin, View):
+    """AJAX quick-create endpoint allowing billing staff to add a new customer directly from POS/Invoice."""
+
+    allowed_roles = CUSTOMER_ROLES
+
+    def post(self, request):
+        name = request.POST.get("name", "").strip()
+        phone = request.POST.get("phone", "").strip()
+        address = request.POST.get("address", "").strip()
+        city = request.POST.get("city", "").strip()
+        notes = request.POST.get("notes", "").strip()
+        if not name or not phone:
+            return JsonResponse({"error": "Customer Name and Telephone Number are required."}, status=400)
+        customer = Customer.objects.create(
+            name=name,
+            phone=phone,
+            address=address,
+            city=city,
+            notes=notes,
+        )
+        log_audit(
+            user=request.user,
+            action=AuditLog.Action.CREATE,
+            instance=customer,
+            changes={"name": customer.name, "phone": customer.phone},
+            request=request,
+            notes="Quick-created customer from billing",
+        )
+        return JsonResponse(
+            {
+                "id": customer.pk,
+                "name": customer.name,
+                "phone": customer.phone,
+                "address": customer.address,
+                "city": customer.city,
+            },
+            status=201,
+        )
 
 
 class CustomerUpdateView(RoleRequiredMixin, UpdateView):
@@ -112,7 +150,7 @@ class CustomerLedgerView(RoleRequiredMixin, View):
             entries.append({
                 "date": inv.invoice_date,
                 "ref": inv.invoice_number,
-                "desc": "Tax Invoice",
+                "desc": f"{inv.get_invoice_type_display()}",
                 "debit": money_round(inv.grand_total),
                 "credit": Decimal("0.00"),
                 "sort": (inv.invoice_date, 1, inv.id),

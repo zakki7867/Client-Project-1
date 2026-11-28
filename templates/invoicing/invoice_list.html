@@ -4,14 +4,23 @@
 {% block content %}
 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
   <div>
-    <h1 class="text-2xl font-bold text-slate-900">{% trans "Sales & Invoices" %}</h1>
-    <p class="text-sm text-slate-500">{% trans "Wholesale & retail invoices" %}</p>
+    <h1 class="text-2xl font-bold text-slate-900">{% trans "Wholesale Invoices" %}</h1>
+    <p class="text-sm text-slate-500">{% trans "Cash and credit wholesale footwear invoices" %}</p>
   </div>
-  <a href="{% url 'invoicing:invoice_create' %}" class="px-4 py-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-sm font-semibold">{% trans "+ New Invoice" %}</a>
+  <div class="flex gap-2">
+    <a href="{% url 'sales:pos' %}" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold">{% trans "Open Wholesale POS" %}</a>
+    <a href="{% url 'invoicing:invoice_create' %}" class="px-4 py-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-sm font-semibold">{% trans "+ New Invoice" %}</a>
+  </div>
 </div>
 
-<form method="get" class="bg-white rounded-xl border border-slate-200 p-4 mb-4 grid grid-cols-1 sm:grid-cols-4 gap-3">
-  <input type="text" name="q" value="{{ request.GET.q }}" placeholder="{% trans 'Search invoice # or customer...' %}" class="sm:col-span-2" />
+<form method="get" class="bg-white rounded-xl border border-slate-200 p-4 mb-4 grid grid-cols-1 sm:grid-cols-5 gap-3">
+  <input type="text" name="q" value="{{ request.GET.q }}" placeholder="{% trans 'Search invoice #, customer, phone...' %}" class="sm:col-span-2" />
+  <select name="type">
+    <option value="">{% trans "All Types (Cash/Credit)" %}</option>
+    {% for val, label in invoice_types %}
+    <option value="{{ val }}" {% if request.GET.type == val %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
   <select name="status">
     <option value="">{% trans "All Statuses" %}</option>
     {% for val, label in statuses %}
@@ -26,6 +35,7 @@
     <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
       <tr>
         <th class="px-4 py-3">{% trans "Invoice #" %}</th>
+        <th class="px-4 py-3">{% trans "Type" %}</th>
         <th class="px-4 py-3">{% trans "Customer" %}</th>
         <th class="px-4 py-3">{% trans "Date / Due" %}</th>
         <th class="px-4 py-3">{% trans "Status" %}</th>
@@ -38,6 +48,7 @@
       {% for inv in invoices %}
       <tr class="hover:bg-slate-50">
         <td class="px-4 py-3 font-mono text-xs font-semibold"><a href="{% url 'invoicing:invoice_detail' inv.pk %}" class="text-sky-700 hover:underline">{{ inv }}</a></td>
+        <td class="px-4 py-3 text-xs"><span class="px-2 py-0.5 rounded font-semibold {% if inv.invoice_type == 'CASH' %}bg-emerald-50 text-emerald-700{% else %}bg-sky-50 text-sky-700{% endif %}">{{ inv.get_invoice_type_display }}</span></td>
         <td class="px-4 py-3">{{ inv.customer.name }}</td>
         <td class="px-4 py-3 text-xs">{{ inv.invoice_date }} / {{ inv.due_date }}</td>
         <td class="px-4 py-3">
@@ -49,11 +60,11 @@
         <td class="px-4 py-3 text-right font-semibold {% if inv.balance_due > 0 %}text-rose-700{% endif %}">{{ store_settings.currency_symbol|default:"KD" }} {{ inv.balance_due }}</td>
         <td class="px-4 py-3 text-right space-x-2 whitespace-nowrap">
           <a href="{% url 'invoicing:invoice_detail' inv.pk %}" class="text-sky-600 hover:underline">{% trans "View" %}</a>
-          <a href="{% url 'invoicing:invoice_print' inv.pk %}" class="text-slate-600 hover:underline">{% trans "Print" %}</a>
+          <a href="{% url 'invoicing:invoice_print' inv.pk %}" target="_blank" class="text-slate-600 hover:underline">{% trans "Print" %}</a>
         </td>
       </tr>
       {% empty %}
-      <tr><td colspan="7" class="px-4 py-8 text-center text-slate-500">{% trans "No invoices created yet." %}</td></tr>
+      <tr><td colspan="8" class="px-4 py-8 text-center text-slate-500">{% trans "No invoices created yet." %}</td></tr>
       {% endfor %}
     </tbody>
   </table>

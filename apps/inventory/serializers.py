@@ -28,9 +28,12 @@ class StockBalanceSerializer(serializers.ModelSerializer):
 
 class ProductVariantSerializer(serializers.ModelSerializer):
     current_stock = serializers.IntegerField(read_only=True)
+    current_pairs = serializers.IntegerField(read_only=True)
+    units_per_degen = serializers.IntegerField(read_only=True)
     is_low_stock = serializers.BooleanField(read_only=True)
-    effective_gst_rate = serializers.DecimalField(max_digits=5, decimal_places=2, read_only=True)
+    is_out_of_stock = serializers.BooleanField(read_only=True)
     product_name = serializers.CharField(source="product.name", read_only=True)
+    model_no = serializers.CharField(source="product.style_code", read_only=True)
     location_balances = StockBalanceSerializer(many=True, read_only=True)
 
     class Meta:
@@ -39,19 +42,20 @@ class ProductVariantSerializer(serializers.ModelSerializer):
             "id",
             "product",
             "product_name",
+            "model_no",
             "size",
             "color",
             "sku",
             "barcode",
             "cost_price",
             "wholesale_price",
-            "retail_price",
-            "gst_rate",
-            "effective_gst_rate",
+            "units_per_degen",
             "reorder_level",
             "is_active",
             "current_stock",
+            "current_pairs",
             "is_low_stock",
+            "is_out_of_stock",
             "location_balances",
         ]
 
@@ -80,8 +84,7 @@ class ProductSerializer(serializers.ModelSerializer):
             "brand",
             "brand_name",
             "gender",
-            "hsn_code",
-            "tax_rate",
+            "units_per_degen",
             "unit",
             "status",
             "description",

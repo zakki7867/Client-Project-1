@@ -110,26 +110,16 @@ class StoreLocation(TimeStampedModel):
 
 
 class StoreSettings(TimeStampedModel):
-    """Singleton configuration for store identity, tax region, tax mode, and stock rules."""
-
-    class TaxMode(models.TextChoices):
-        EXCLUSIVE = "EXCLUSIVE", _("Tax Exclusive (Tax added on top)")
-        INCLUSIVE = "INCLUSIVE", _("Tax Inclusive (Tax included in rate)")
+    """Singleton configuration for wholesale store identity, numbering, and stock rules."""
 
     store_name = models.CharField(max_length=150, default="MARINA SHOES")
-    tagline = models.CharField(max_length=200, default="Wholesale & Retail Footwear — Kuwait", blank=True)
-    tax_registration_no = models.CharField(
-        max_length=30,
-        blank=True,
-        verbose_name="Tax Registration No. (Optional)",
-    )
+    tagline = models.CharField(max_length=200, default="Wholesale Footwear Trading", blank=True)
     state_code = models.CharField(max_length=10, default="KW", verbose_name="Governorate / Region")
     address = models.TextField(blank=True)
     phone = models.CharField(max_length=40, blank=True)
     email = models.EmailField(blank=True)
     currency_code = models.CharField(max_length=10, default=settings.DEFAULT_CURRENCY_CODE)
     currency_symbol = models.CharField(max_length=10, default=settings.DEFAULT_CURRENCY_SYMBOL)
-    default_tax_mode = models.CharField(max_length=15, choices=TaxMode.choices, default=TaxMode.EXCLUSIVE)
     allow_negative_stock = models.BooleanField(
         default=False,
         help_text="Owner-controlled setting allowing stock quantities to go below zero.",
@@ -143,7 +133,7 @@ class StoreSettings(TimeStampedModel):
     )
     invoice_terms = models.TextField(
         blank=True,
-        default="Goods once sold may be exchanged within 7 days in unused condition with original invoice.",
+        default="Received the above goods in good condition and I agree to pay the amount at the time of request.",
     )
     default_credit_days = models.PositiveIntegerField(default=30)
 
