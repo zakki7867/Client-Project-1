@@ -181,3 +181,61 @@ def test_postgres_url_fallback_and_supabase_query_sanitization():
     assert "django.db.backends.postgresql" in r.stdout
     assert "supa" not in r.stdout
     assert "sslmode" in r.stdout
+
+
+def test_vercel_runtime_auto_migrates_pre_wholesale_database(tmp_path):
+    """Vercel runtime automatically applies pending migrations on cold start without returning HTTP 500."""
+    tmp_db = tmp_path / "vercel_pre_wholesale.sqlite3"
+    base_env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in ("DATABASE_URL", "POSTGRES_URL", "POSTGRES_URL_NON_POOLING", "DJANGO_SETTINGS_MODULE", "CI", "NOW_BUILDER", "DEBUG")
+    }
+    base_env.update(
+        {
+            "DJANGO_SETTINGS_MODULE": "config.settings.production",
+            "VERCEL": "1",
+            "DEBUG": "False",
+            "SECURE_SSL_REDIRECT": "True",
+            "ALLOWED_HOSTS": "*",
+            "SECRET_KEY": "x" * 55,
+            "DATABASE_URL": f"sqlite:///{tmp_db}",
+        }
+    )
+
+    # 1. Initialize database at the pre-9ed490c migration state (core 0005, customers 0003, inventory 0003, invoicing 0004)
+    init_code = (
+        "import django; django.setup(); "
+        "from django.core.management import call_command; "
+        "from apps.accounts.models import User; "
+        "call_command('migrate', 'contenttypes', verbosity=0); "
+        "call_command('migrate', 'auth', verbosity=0); "
+        "call_command('migrate', 'core', '0005', verbosity=0); "
+        "call_command('migrate', 'accounts', verbosity=0); "
+        "call_command('migrate', 'sessions', verbosity=0); "
+        "call_command('migrate', 'audit', verbosity=0); "
+        "call_command('migrate', 'customers', '0003', verbosity=0); "
+        "call_command('migrate', 'inventory', '0003', verbosity=0); "
+        "call_command('migrate', 'purchases', '0003', verbosity=0); "
+        "call_command('migrate', 'sales', '0003', verbosity=0); "
+        "call_command('migrate', 'invoicing', '0004', verbosity=0); "
+        "call_command('migrate', 'payments', verbosity=0); "
+        "call_command('migrate', 'expenses', verbosity=0); "
+        "User.objects.create_user(username='vowner', email='v@kw.test', password='Password123!', role='OWNER', email_verified=True)"
+    )
+    r_init = subprocess.run([sys.executable, "-c", init_code], env=base_env, capture_output=True, text=True)
+    assert r_init.returncode == 0, r_init.stderr
+
+    # 2. Simulate first Vercel HTTP requests hitting WSGI: login + dashboard must auto-migrate and return 200 OK
+    req_code = (
+        "import django; django.setup(); "
+        "from django.test import Client; "
+        "c = Client(raise_request_exception=True); "
+        "hdr = {'HTTP_HOST': 'app.vercel.app', 'HTTP_X_FORWARDED_PROTO': 'https', 'HTTP_X_FORWARDED_FOR': '198.51.100.10:54321'}; "
+        "r_post = c.post('/accounts/login/', {'email': 'v@kw.test', 'password': 'Password123!'}, **hdr); "
+        "r_dash = c.get('/', **hdr); "
+        "print('STATUSES:', r_post.status_code, r_dash.status_code)"
+    )
+    r_req = subprocess.run([sys.executable, "-c", req_code], env=base_env, capture_output=True, text=True)
+    assert r_req.returncode == 0, r_req.stderr
+    assert "STATUSES: 302 200" in r_req.stdout
