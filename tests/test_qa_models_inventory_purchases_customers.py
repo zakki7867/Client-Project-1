@@ -12,7 +12,7 @@ from django.utils import timezone
 from apps.audit.models import AuditLog
 from apps.core.models import StoreLocation
 from apps.customers.models import Customer
-from apps.inventory.models import Brand, Category, Product, ProductVariant, StockBalance, StockMovement
+from apps.inventory.models import Category, Product, ProductVariant, StockBalance, StockMovement
 from apps.inventory.services import (
     InsufficientStockError,
     record_stock_count,
@@ -34,12 +34,10 @@ from apps.invoicing.services import create_invoice
 @pytest.fixture
 def qa_catalog(db):
     cat = Category.objects.create(name="QA Sneakers")
-    brand = Brand.objects.create(name="QA Walk")
     prod = Product.objects.create(
-        name="QA Runner",
+        description="QA Runner",
         style_code="QAR-01",
         category=cat,
-        brand=brand,
     )
     v7 = ProductVariant.objects.create(
         product=prod,
@@ -65,7 +63,6 @@ def qa_catalog(db):
     godown = StoreLocation.objects.create(name="QA Godown", code="QAGD", is_default=False)
     return {
         "category": cat,
-        "brand": brand,
         "product": prod,
         "v7": v7,
         "v8": v8,
@@ -80,15 +77,12 @@ def qa_catalog(db):
 def test_phase2_model_constraints_validation_soft_delete_and_decimals(db, owner_user, qa_catalog):
     v7 = qa_catalog["v7"]
     cat = qa_catalog["category"]
-    brand = qa_catalog["brand"]
 
     # Unique SKU and barcode enforced at DB level
     with pytest.raises(IntegrityError):
         with transaction.atomic():
             ProductVariant.objects.create(
                 product=qa_catalog["product"],
-                size="9",
-                color="Blue",
                 sku="QA-RUN-7-BLK",
                 cost_price=Decimal("100.000"),
                 wholesale_price=Decimal("200.000"),
@@ -97,22 +91,8 @@ def test_phase2_model_constraints_validation_soft_delete_and_decimals(db, owner_
         with transaction.atomic():
             ProductVariant.objects.create(
                 product=qa_catalog["product"],
-                size="9",
-                color="Blue",
                 sku="QA-RUN-9-BLU",
                 barcode="8901111000011",
-                cost_price=Decimal("100.000"),
-                wholesale_price=Decimal("200.000"),
-            )
-
-    # Unique size+color per product
-    with pytest.raises(IntegrityError):
-        with transaction.atomic():
-            ProductVariant.objects.create(
-                product=qa_catalog["product"],
-                size="7",
-                color="Black",
-                sku="QA-RUN-7-BLK-DUP",
                 cost_price=Decimal("100.000"),
                 wholesale_price=Decimal("200.000"),
             )
@@ -120,8 +100,6 @@ def test_phase2_model_constraints_validation_soft_delete_and_decimals(db, owner_
     # Validation: negative prices rejected via full_clean()
     bad_var = ProductVariant(
         product=qa_catalog["product"],
-        size="10",
-        color="Red",
         sku="QA-RUN-10-RED",
         cost_price=Decimal("-10.000"),
         wholesale_price=Decimal("200.000"),
@@ -139,18 +117,18 @@ def test_phase2_model_constraints_validation_soft_delete_and_decimals(db, owner_
         )
 
     # Soft deletion retains FK integrity and separates objects vs all_objects
-    prod2 = Product.objects.create(name="QA Temp Sandal", category=cat, brand=brand)
+    prod2 = Product.objects.create(description="QA Temp Sandal", category=cat)
     prod2.soft_delete()
     assert not Product.objects.filter(pk=prod2.pk).exists()
     assert Product.all_objects.filter(pk=prod2.pk).exists()
     prod2.restore()
     assert Product.objects.filter(pk=prod2.pk).exists()
 
-    # Protected FK prevents deleting brand with existing products
+    # Protected FK prevents deleting category with existing products
     from django.db.models import ProtectedError
 
     with pytest.raises(ProtectedError):
-        brand.delete()
+        cat.delete()
 
     # Decimal precision preserved (never float)
     assert isinstance(v7.cost_price, Decimal)

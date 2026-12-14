@@ -7,11 +7,16 @@ class StoreSettingsForm(forms.ModelForm):
         model = StoreSettings
         fields = [
             "store_name",
+            "store_name_ar",
             "tagline",
+            "tagline_ar",
             "state_code",
-            "address",
             "phone",
+            "secondary_phone",
+            "fax",
             "email",
+            "address",
+            "address_ar",
             "currency_code",
             "currency_symbol",
             "allow_negative_stock",
@@ -19,11 +24,17 @@ class StoreSettingsForm(forms.ModelForm):
             "invoice_prefix",
             "invoice_number_format",
             "invoice_terms",
+            "return_notice",
+            "return_notice_ar",
             "default_credit_days",
             "default_pairs_per_carton",
         ]
         widgets = {
             "address": forms.Textarea(attrs={"rows": 2}),
+            "address_ar": forms.Textarea(attrs={"rows": 2, "dir": "rtl"}),
+            "store_name_ar": forms.TextInput(attrs={"dir": "rtl"}),
+            "tagline_ar": forms.TextInput(attrs={"dir": "rtl"}),
+            "return_notice_ar": forms.TextInput(attrs={"dir": "rtl"}),
             "invoice_terms": forms.Textarea(attrs={"rows": 2}),
         }
 

@@ -5,7 +5,7 @@ from django.urls import reverse
 from apps.customers.models import Customer
 from apps.expenses.models import Expense
 from apps.finance.services import get_ledger_book, get_profit_and_loss
-from apps.inventory.models import Brand, Category, Product, ProductVariant, StockMovement
+from apps.inventory.models import Category, Product, ProductVariant, StockMovement
 from apps.inventory.services import record_stock_movement
 from apps.invoicing.services import create_invoice
 from apps.payments.services import record_customer_payment
@@ -16,8 +16,7 @@ from apps.purchases.services import record_supplier_payment
 @pytest.mark.django_db
 def test_cash_bank_books_and_pnl_without_tax(store_settings, owner_user, billing_user, manager_user):
     cat = Category.objects.create(name="Sneakers")
-    brand = Brand.objects.create(name="Marina")
-    prod = Product.objects.create(name="Runner", style_code="MR-10", category=cat, brand=brand, units_per_degen=24)
+    prod = Product.objects.create(description="Runner", style_code="MR-10", category=cat, units_per_degen=24)
     var = ProductVariant.objects.create(
         product=prod,
         size="42",

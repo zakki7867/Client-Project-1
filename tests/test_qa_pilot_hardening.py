@@ -12,7 +12,7 @@ from apps.core.apps import check_production_secret_key
 from apps.core.models import StoreLocation
 from apps.customers.models import Customer
 from apps.expenses.models import Expense
-from apps.inventory.models import Brand, Category, Product, ProductVariant, StockMovement
+from apps.inventory.models import Category, Product, ProductVariant, StockMovement
 from apps.inventory.services import record_stock_movement
 from apps.invoicing.models import Invoice
 from apps.invoicing.services import cancel_invoice, create_invoice
@@ -27,8 +27,7 @@ from apps.sales.services import process_sales_return
 @pytest.fixture
 def pilot_world(db, owner_user):
     cat = Category.objects.create(name="Pilot Sandals")
-    brand = Brand.objects.create(name="Marina Pilot")
-    prod = Product.objects.create(name="Pilot Comfort", style_code="PLT-08", category=cat, brand=brand)
+    prod = Product.objects.create(description="Pilot Comfort", style_code="PLT-08", category=cat)
     var = ProductVariant.objects.create(
         product=prod, size="8", color="Tan", sku="PILOT-8-TAN",
         cost_price=Decimal("400.000"), wholesale_price=Decimal("600.000"),
@@ -203,8 +202,7 @@ def test_kuwait_kwd_3_decimal_fils_precision_and_zero_tax_default(db, owner_user
     assert money_round("12.3456") == Decimal("12.346")
 
     cat = Category.objects.create(name="Kuwait Slippers")
-    brand = Brand.objects.create(name="Marina KW")
-    prod = Product.objects.create(name="Salmiya Sandal", style_code="SLM-42", category=cat, brand=brand)
+    prod = Product.objects.create(description="Salmiya Sandal", style_code="SLM-42", category=cat)
 
     var = ProductVariant.objects.create(
         product=prod,
@@ -231,19 +229,16 @@ def test_ux_refinements_sidebar_dashboard_pos_and_grouped_reports(
     from apps.purchases.models import Supplier
 
     cat = Category.objects.create(name="Dress Leather")
-    brand = Brand.objects.create(name="Marina Classic")
     active_prod = Product.objects.create(
-        name="Derby Executive",
+        description="Derby Executive",
         style_code="MRN-DRB-901",
         category=cat,
-        brand=brand,
         status=Product.Status.ACTIVE,
     )
     inactive_prod = Product.objects.create(
-        name="Archived Loafers",
+        description="Archived Loafers",
         style_code="MRN-OLD-999",
         category=cat,
-        brand=brand,
         status=Product.Status.INACTIVE,
     )
     active_var = ProductVariant.objects.create(

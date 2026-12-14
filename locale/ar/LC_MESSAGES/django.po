@@ -2046,3 +2046,78 @@ msgstr "كلمة مرور قوية جداً"
 
 msgid "Use 8+ chars with upper, lower & numbers"
 msgstr "استخدم 8 أحرف على الأقل مع أحرف كبيرة وصغيرة وأرقام"
+
+msgid "Description"
+msgstr "التفاصيل"
+
+msgid "Model Number"
+msgstr "رقم الصنف"
+
+msgid "Model Number:"
+msgstr "رقم الصنف:"
+
+msgid "Description / Model Number"
+msgstr "التفاصيل / رقم الصنف"
+
+msgid "Add Pack / SKU Variant"
+msgstr "إضافة عبوة / رمز صنف"
+
+msgid "Manage wholesale shoe stock across Description, Model Number, Category, Carton, and Pairs"
+msgstr "إدارة مخزون الأحذية بالجملة حسب التفاصيل ورقم الصنف والفئة والكرتون والأزواج"
+
+msgid "Search Description, Model Number (HA-11), Category, SKU..."
+msgstr "ابحث بالتفاصيل، رقم الصنف (HA-11)، الفئة، SKU..."
+
+msgid "Search by description, model number (HA-11), or SKU and bill by Degen/Carton"
+msgstr "ابحث بالتفاصيل أو رقم الصنف (HA-11) أو SKU وأصدر الفاتورة بالدرزن/الكرتون"
+
+msgid "Search description, model number (HA-11), SKU, barcode..."
+msgstr "ابحث بالتفاصيل، رقم الصنف (HA-11)، SKU، الباركود..."
+
+msgid "Payment Terms"
+msgstr "شروط الدفع"
+
+msgid "Payment Terms:"
+msgstr "شروط الدفع:"
+
+msgid "Payment Terms (optional)"
+msgstr "شروط الدفع (اختياري)"
+
+msgid "L.P.O. No."
+msgstr "رقم طلب الشراء"
+
+msgid "L.P.O. No.:"
+msgstr "رقم طلب الشراء:"
+
+msgid "L.P.O. No. (optional)"
+msgstr "رقم طلب الشراء (اختياري)"
+
+msgid "Item Disc"
+msgstr "خصم الصنف"
+
+msgid "Total Amount"
+msgstr "المبلغ الإجمالي"
+
+msgid "Total Item Disc."
+msgstr "خصم الصنف"
+
+msgid "Invoice Disc."
+msgstr "خصم الفاتورة"
+
+msgid "Net."
+msgstr "الصافي"
+
+msgid "Net Total"
+msgstr "الصافي الإجمالي"
+
+msgid "DESCRIPTION / REF"
+msgstr "التفاصيل / رقم الصنف"
+
+msgid "TOTAL (KD)"
+msgstr "الإجمالي (د.ك)"
+
+msgid "Ref:"
+msgstr "المرجع:"
+
+msgid "Disc:"
+msgstr "الخصم:"

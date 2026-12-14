@@ -13,7 +13,7 @@ from apps.core.models import StoreLocation
 from apps.customers.models import Customer
 from apps.expenses.models import Expense
 from apps.finance.services import get_ledger_book, get_profit_and_loss
-from apps.inventory.models import Brand, Category, Product, ProductVariant, StockMovement
+from apps.inventory.models import Category, Product, ProductVariant, StockMovement
 from apps.inventory.services import record_stock_movement
 from apps.invoicing.models import Invoice
 from apps.invoicing.services import cancel_invoice, create_credit_note, create_invoice, issue_refund
@@ -28,9 +28,8 @@ from apps.sales.services import process_sales_return
 @pytest.fixture
 def gst_setup(db, owner_user):
     cat = Category.objects.create(name="Wholesale Footwear")
-    brand = Brand.objects.create(name="Marina QA")
-    p_5 = Product.objects.create(name="Chappal Line", style_code="CHP-08", category=cat, brand=brand)
-    p_12 = Product.objects.create(name="Boot Line", style_code="BT-09", category=cat, brand=brand)
+    p_5 = Product.objects.create(description="Chappal Line", style_code="CHP-08", category=cat)
+    p_12 = Product.objects.create(description="Boot Line", style_code="BT-09", category=cat)
     v5 = ProductVariant.objects.create(
         product=p_5, size="8", color="Tan", sku="GST-CHP-8-TAN", barcode="8902222000011",
         cost_price=Decimal("200.000"), wholesale_price=Decimal("300.000"),
@@ -58,8 +57,8 @@ def test_phase6_pos_search_payments_duplicate_submit_and_boundaries(db, client, 
 
     client.force_login(billing_user)
 
-    # Search by barcode, SKU, size
-    for q, expected_sku in [("8902222000011", "GST-CHP-8-TAN"), ("GST-BT-9-BRN", "GST-BT-9-BRN"), ("Brown", "GST-BT-9-BRN")]:
+    # Search by barcode, SKU, description/model
+    for q, expected_sku in [("8902222000011", "GST-CHP-8-TAN"), ("GST-BT-9-BRN", "GST-BT-9-BRN"), ("Boot Line", "GST-BT-9-BRN")]:
         resp = client.get(reverse("sales:pos_search"), {"q": q})
         assert resp.status_code == 200
         assert expected_sku in resp.content.decode()

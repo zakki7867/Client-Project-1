@@ -133,7 +133,7 @@ class POSView(RoleRequiredMixin, View):
             "variants": ProductVariant.objects.filter(
                 is_active=True, product__is_deleted=False, product__status="ACTIVE"
             )
-            .select_related("product", "product__brand", "product__category")
+            .select_related("product", "product__category")
             .with_stock()[:20],
             "invoice_types": Invoice.InvoiceType.choices,
             "payment_modes": CustomerPayment.PaymentMode.choices,
@@ -161,6 +161,8 @@ class POSView(RoleRequiredMixin, View):
         payment_ref = request.POST.get("payment_reference", "").strip()
         received_by = request.POST.get("received_by", "").strip()
         salesman_name = request.POST.get("salesman_name", "").strip()
+        payment_terms = request.POST.get("payment_terms", "").strip()
+        lpo_number = request.POST.get("lpo_number", "").strip()
         override_credit = bool(request.POST.get("override_credit_limit")) and request.user.has_any_role(
             User.Role.OWNER, User.Role.MANAGER
         )
@@ -171,6 +173,14 @@ class POSView(RoleRequiredMixin, View):
         discs = request.POST.getlist("discount_percent")
 
         try:
+            if len(received_by) > 120:
+                raise ValidationError("Received By cannot exceed 120 characters.")
+            if len(salesman_name) > 120:
+                raise ValidationError("Salesman Name cannot exceed 120 characters.")
+            if len(payment_terms) > 100:
+                raise ValidationError("Payment Terms cannot exceed 100 characters.")
+            if len(lpo_number) > 60:
+                raise ValidationError("L.P.O. No. cannot exceed 60 characters.")
             customer = get_object_or_404(Customer, pk=customer_id)
             location = get_object_or_404(StoreLocation, pk=location_id) if location_id else StoreLocation.get_default()
             items_data = []
@@ -201,6 +211,8 @@ class POSView(RoleRequiredMixin, View):
                     payment_reference=payment_ref,
                     received_by=received_by,
                     salesman_name=salesman_name,
+                    payment_terms=payment_terms,
+                    lpo_number=lpo_number,
                     items_data=items_data,
                     issue_now=True,
                     override_credit_limit=override_credit,
@@ -228,19 +240,16 @@ class POSVariantSearchView(RoleRequiredMixin, View):
         q = request.GET.get("q", "").strip()
         qs = (
             ProductVariant.objects.filter(is_active=True, product__is_deleted=False, product__status="ACTIVE")
-            .select_related("product", "product__brand", "product__category")
+            .select_related("product", "product__category")
             .with_stock()
         )
         if q:
             qs = qs.filter(
                 Q(sku__icontains=q)
                 | Q(barcode__icontains=q)
-                | Q(product__name__icontains=q)
+                | Q(product__description__icontains=q)
                 | Q(product__style_code__icontains=q)
                 | Q(product__category__name__icontains=q)
-                | Q(product__brand__name__icontains=q)
-                | Q(size__icontains=q)
-                | Q(color__icontains=q)
             )
         return render(request, "sales/partials/pos_search_results.html", {"variants": qs[:16]})
 

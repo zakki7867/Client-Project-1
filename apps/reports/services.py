@@ -49,9 +49,9 @@ def export_excel_response(filename: str, title: str, headers: list[str], rows: l
 
 def report_stock() -> tuple[str, list[str], list[list]]:
     headers = [
-        "Model No",
+        "Model Number",
         "SKU",
-        "Product Name",
+        "Description",
         "Category",
         "Pairs/Carton",
         "Carton",
@@ -61,7 +61,7 @@ def report_stock() -> tuple[str, list[str], list[list]]:
         "Stock Value (KD)",
     ]
     rows = []
-    for v in ProductVariant.objects.select_related("product", "product__brand", "product__category").with_stock():
+    for v in ProductVariant.objects.select_related("product", "product__category").with_stock():
         qty = int(v.calculated_stock or 0)
         upd = v.units_per_degen
         pairs = int(v.calculated_pairs if v.calculated_pairs is not None else qty * upd)
@@ -69,7 +69,7 @@ def report_stock() -> tuple[str, list[str], list[list]]:
         rows.append([
             v.product.style_code or v.sku,
             v.sku,
-            v.product.name,
+            v.product.description,
             v.product.category.name,
             upd,
             qty,
@@ -81,34 +81,24 @@ def report_stock() -> tuple[str, list[str], list[list]]:
     return "Wholesale Stock Report", headers, rows
 
 
-def report_stock_by_dimension(dim: str) -> tuple[str, list[str], list[list]]:
-    totals: dict[str, int] = {}
-    for v in ProductVariant.objects.with_stock():
-        key = getattr(v, dim)
-        totals[key] = totals.get(key, 0) + int(v.calculated_stock or 0)
-    label = dim.capitalize()
-    rows = [[k, qty] for k, qty in sorted(totals.items())]
-    return f"Stock by {label}", [label, "Stock (Degen)"], rows
-
-
 def report_stock_by_location() -> tuple[str, list[str], list[list]]:
-    headers = ["Location Code", "Location Name", "Model No.", "SKU", "Product", "Stock (Degen)"]
+    headers = ["Location Code", "Location Name", "Model Number", "SKU", "Description", "Stock (Degen)"]
     rows = [
-        [b.location.code, b.location.name, b.variant.product.style_code or b.variant.sku, b.variant.sku, b.variant.product.name, b.quantity]
+        [b.location.code, b.location.name, b.variant.product.style_code or b.variant.sku, b.variant.sku, b.variant.product.description, b.quantity]
         for b in StockBalance.objects.select_related("location", "variant", "variant__product").order_by("location__code", "variant__sku")
     ]
     return "Stock by Location", headers, rows
 
 
 def report_low_stock() -> tuple[str, list[str], list[list]]:
-    headers = ["Model No.", "SKU", "Product", "Category", "Stock (Degen)", "Total Pairs", "Alert Threshold (Degen)", "Shortfall (Degen)"]
+    headers = ["Model Number", "SKU", "Description", "Category", "Stock (Degen)", "Total Pairs", "Alert Threshold (Degen)", "Shortfall (Degen)"]
     rows = []
-    for v in ProductVariant.objects.select_related("product", "product__brand", "product__category").low_stock():
+    for v in ProductVariant.objects.select_related("product", "product__category").low_stock():
         qty = int(v.calculated_stock or 0)
         rows.append([
             v.product.style_code or v.sku,
             v.sku,
-            v.product.name,
+            v.product.description,
             v.product.category.name,
             qty,
             qty * v.units_per_degen,
@@ -119,14 +109,14 @@ def report_low_stock() -> tuple[str, list[str], list[list]]:
 
 
 def report_out_of_stock() -> tuple[str, list[str], list[list]]:
-    headers = ["Model No.", "SKU", "Product", "Category", "Stock (Degen)", "Alert Threshold (Degen)"]
+    headers = ["Model Number", "SKU", "Description", "Category", "Stock (Degen)", "Alert Threshold (Degen)"]
     rows = []
     for v in ProductVariant.objects.select_related("product", "product__category").out_of_stock():
         qty = int(v.calculated_stock or 0)
         rows.append([
             v.product.style_code or v.sku,
             v.sku,
-            v.product.name,
+            v.product.description,
             v.product.category.name,
             qty,
             v.reorder_level,
@@ -145,8 +135,8 @@ def report_stock_movements(start_date: date | None = None, end_date: date | None
     title = "Damaged Stock Report" if movement_type == StockMovement.MovementType.DAMAGE else "Stock Movement Report"
     headers = [
         "Date & Time",
-        "Product",
-        "Model No.",
+        "Description",
+        "Model Number",
         "Movement Type",
         "Qty Added (Degen)",
         "Qty Removed (Degen)",
@@ -159,7 +149,7 @@ def report_stock_movements(start_date: date | None = None, end_date: date | None
     rows = [
         [
             m.created_at.strftime("%Y-%m-%d %H:%M"),
-            m.variant.product.name,
+            m.variant.product.description,
             m.variant.product.style_code or m.variant.sku,
             m.get_movement_type_display(),
             m.quantity_added,
@@ -259,19 +249,17 @@ def report_sales_by_product(start_date: date | None = None, end_date: date | Non
         qs = qs.filter(invoice__invoice_date__gte=start_date)
     if end_date:
         qs = qs.filter(invoice__invoice_date__lte=end_date)
-    agg = qs.values("variant__product__style_code", "variant__sku", "variant__product__name", "variant__color", "variant__size").annotate(
+    agg = qs.values("variant__product__style_code", "variant__sku", "variant__product__description").annotate(
         degen_sold=Sum("quantity"),
         pairs_sold=Sum("pair_quantity"),
         total=Sum("line_total"),
     ).order_by("-total")
-    headers = ["Model No.", "SKU", "Product", "Color", "Size", "Degen Sold", "Pairs Sold", "Total Sales (KD)"]
+    headers = ["Model Number", "SKU", "Description", "Degen Sold", "Pairs Sold", "Total Sales (KD)"]
     rows = [
         [
             r["variant__product__style_code"] or r["variant__sku"],
             r["variant__sku"],
-            r["variant__product__name"],
-            r["variant__color"],
-            r["variant__size"],
+            r["variant__product__description"],
             r["degen_sold"] or 0,
             r["pairs_sold"] or 0,
             money_round(r["total"] or 0),
@@ -301,9 +289,9 @@ def report_slow_moving() -> tuple[str, list[str], list[list]]:
         stock = int(v.calculated_stock or 0)
         sold_30d = int(sold_map.get(v.id, 0) or 0)
         if stock > 0:
-            rows.append([v.product.style_code or v.sku, v.sku, v.product.name, stock, sold_30d])
+            rows.append([v.product.style_code or v.sku, v.sku, v.product.description, stock, sold_30d])
     rows.sort(key=lambda r: (r[4], -r[3]))
-    return "Slow-Moving Stock (30 Days)", ["Model No.", "SKU", "Product", "Stock (Degen)", "Degen Sold (30d)"], rows
+    return "Slow-Moving Stock (30 Days)", ["Model Number", "SKU", "Description", "Stock (Degen)", "Degen Sold (30d)"], rows
 
 
 def report_sales_by_customer(top_only: bool = False) -> tuple[str, list[str], list[list]]:

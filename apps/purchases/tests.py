@@ -3,7 +3,7 @@ from decimal import Decimal
 import pytest
 from django.urls import reverse
 
-from apps.inventory.models import Brand, Category, Product, ProductVariant, StockMovement
+from apps.inventory.models import Category, Product, ProductVariant, StockMovement
 from apps.purchases.models import PurchaseOrder, Supplier
 from apps.purchases.services import create_purchase_order, create_purchase_return, receive_goods, record_supplier_payment
 
@@ -11,8 +11,7 @@ from apps.purchases.services import create_purchase_order, create_purchase_retur
 @pytest.fixture
 def purchase_setup(db):
     cat = Category.objects.create(name="Sandals")
-    brand = Brand.objects.create(name="Al-Bahr")
-    prod = Product.objects.create(name="Leather Sandal", style_code="LS-01", category=cat, brand=brand, units_per_degen=12)
+    prod = Product.objects.create(description="Leather Sandal", style_code="LS-01", category=cat, units_per_degen=12)
     variant = ProductVariant.objects.create(
         product=prod,
         size="43",

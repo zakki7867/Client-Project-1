@@ -65,19 +65,17 @@ class ProductListView(RoleRequiredMixin, ListView):
     paginate_by = 30
 
     def get_queryset(self):
-        qs = ProductVariant.objects.select_related("product", "product__category", "product__brand").with_stock()
+        qs = ProductVariant.objects.select_related("product", "product__category").with_stock()
         q = self.request.GET.get("q", "").strip()
         category_id = self.request.GET.get("category", "").strip()
         stock_filter = self.request.GET.get("stock_status", "").strip()
         if q:
             qs = qs.filter(
-                Q(product__name__icontains=q)
+                Q(product__description__icontains=q)
                 | Q(product__style_code__icontains=q)
                 | Q(product__category__name__icontains=q)
                 | Q(sku__icontains=q)
                 | Q(barcode__icontains=q)
-                | Q(color__icontains=q)
-                | Q(size__icontains=q)
             )
         if category_id:
             qs = qs.filter(product__category_id=category_id)
@@ -85,7 +83,7 @@ class ProductListView(RoleRequiredMixin, ListView):
             qs = qs.filter(calculated_stock__gt=0, calculated_stock__lte=F("reorder_level"))
         elif stock_filter == "out":
             qs = qs.filter(calculated_stock__lte=0)
-        return qs.order_by("product__name", "product__style_code", "size", "color")
+        return qs.order_by("product__description", "product__style_code", "sku")
 
     def get_template_names(self):
         if self.request.headers.get("HX-Request"):
@@ -119,8 +117,6 @@ class ProductCreateView(RoleRequiredMixin, CreateView):
         opening_pairs = cd.get("opening_pairs")
         variant = ProductVariant.objects.create(
             product=self.object,
-            size=cd.get("initial_size") or "Assorted",
-            color=cd.get("initial_color") or "Standard",
             sku=(cd.get("initial_sku") or "").strip(),
             cost_price=cost_price or 0,
             wholesale_price=wholesale_price or 0,
@@ -143,14 +139,14 @@ class ProductCreateView(RoleRequiredMixin, CreateView):
             action=AuditLog.Action.CREATE,
             instance=self.object,
             changes={
-                "name": self.object.name,
+                "description": self.object.description,
                 "style_code": self.object.style_code,
                 "units_per_degen": self.object.units_per_degen,
             },
             request=self.request,
             notes="Created wholesale product",
         )
-        messages.success(self.request, f"Product '{self.object.name}' saved successfully.")
+        messages.success(self.request, f"Product '{self.object.description}' saved successfully.")
         return resp
 
 
@@ -201,14 +197,14 @@ class ProductUpdateView(RoleRequiredMixin, UpdateView):
                     action=AuditLog.Action.UPDATE,
                     instance=self.object,
                     changes={
-                        "name": self.object.name,
+                        "description": self.object.description,
                         "style_code": self.object.style_code,
                         "status": self.object.status,
                     },
                     request=self.request,
                     notes="Updated product",
                 )
-                messages.success(self.request, f"Product '{self.object.name}' updated.")
+                messages.success(self.request, f"Product '{self.object.description}' updated.")
                 return resp
         except _FormStockRollback:
             self.object = self.get_object()
@@ -233,7 +229,7 @@ class ProductSoftDeleteView(RoleRequiredMixin, View):
             request=request,
             notes="Soft-deleted product and variants",
         )
-        messages.success(request, f"Product '{product.name}' archived.")
+        messages.success(request, f"Product '{product.description}' archived.")
         return redirect("inventory:product_list")
 
 
@@ -289,7 +285,7 @@ class VariantCreateView(RoleRequiredMixin, View):
                     user=request.user,
                     action=AuditLog.Action.CREATE,
                     instance=variant,
-                    changes={"sku": variant.sku, "size": variant.size, "color": variant.color},
+                    changes={"sku": variant.sku, "model_number": product.style_code},
                     request=request,
                     notes="Added variant",
                 )
@@ -393,7 +389,7 @@ class VariantStockHistoryView(RoleRequiredMixin, DetailView):
     context_object_name = "variant"
 
     def get_queryset(self):
-        return ProductVariant.objects.select_related("product", "product__brand").with_stock()
+        return ProductVariant.objects.select_related("product", "product__category").with_stock()
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -555,8 +551,8 @@ class LowStockListView(RoleRequiredMixin, ListView):
     def get_queryset(self):
         status_filter = self.request.GET.get("filter", "").strip()
         if status_filter == "out":
-            return get_out_of_stock_variants().order_by("product__name", "sku")
-        return get_low_stock_variants().order_by("calculated_stock", "product__name", "sku")
+            return get_out_of_stock_variants().order_by("product__description", "sku")
+        return get_low_stock_variants().order_by("calculated_stock", "product__description", "sku")
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)

@@ -72,10 +72,18 @@ def _build_invoice_lines(
 
         if row.get("discount_amount") is not None:
             line_discount = money_round(row["discount_amount"])
+            disc_pct = (
+                ((line_discount / line_gross) * Decimal("100.00")).quantize(Decimal("0.01"))
+                if line_gross > Decimal("0.000")
+                else Decimal("0.00")
+            )
         elif row.get("discount_percent") is not None:
-            pct = Decimal(str(row["discount_percent"]))
-            line_discount = money_round(line_gross * pct / Decimal("100.00"))
+            disc_pct = Decimal(str(row["discount_percent"])).quantize(Decimal("0.01"))
+            if disc_pct < Decimal("0.00") or disc_pct > Decimal("100.00"):
+                raise ValidationError(f"Invalid discount percentage for {variant.sku}.")
+            line_discount = money_round(line_gross * disc_pct / Decimal("100.00"))
         else:
+            disc_pct = Decimal("0.00")
             line_discount = Decimal("0.000")
 
         if line_discount < Decimal("0.000") or line_discount > line_gross:
@@ -87,6 +95,7 @@ def _build_invoice_lines(
             "qty": degen_qty,
             "unit_price": unit_price,
             "line_gross": line_gross,
+            "disc_pct": disc_pct,
             "line_discount": line_discount,
             "net_after_disc": net_after_disc,
         })
@@ -122,12 +131,14 @@ def _build_invoice_lines(
         InvoiceItem.objects.create(
             invoice=invoice,
             variant=variant,
-            description=f"{variant.product.name} ({variant.color} / {variant.size})",
+            description=variant.product.description,
             model_no=model_no,
             units_per_degen=units_per_degen,
             quantity=line["qty"],
             pair_quantity=pair_qty,
             unit_price=line["unit_price"],
+            discount_percent=line["disc_pct"],
+            item_discount_amount=line["line_discount"],
             discount_amount=effective_disc,
             line_total=line_total,
         )
@@ -153,6 +164,8 @@ def create_invoice(
     sales_order: SalesOrder | None = None,
     received_by: str = "",
     salesman_name: str = "",
+    payment_terms: str = "",
+    lpo_number: str = "",
     customer_signature: str = "",
     amount_paid: Decimal | None = None,
     payment_mode: str = "CASH",
@@ -191,6 +204,8 @@ def create_invoice(
         status=Invoice.Status.DRAFT,
         received_by=received_by,
         salesman_name=salesman_name or user.get_full_name() or user.username,
+        payment_terms=payment_terms,
+        lpo_number=lpo_number,
         customer_signature=customer_signature,
         notes=notes,
         terms_and_conditions=store_settings.invoice_terms,
@@ -231,9 +246,16 @@ def update_draft_invoice(
     invoice: Invoice,
     items_data: list[dict],
     user,
+    customer: Customer | None = None,
+    location: StoreLocation | None = None,
+    invoice_date=None,
     invoice_discount: Decimal | None = None,
     invoice_type: str | None = None,
     due_date=None,
+    received_by: str | None = None,
+    salesman_name: str | None = None,
+    payment_terms: str | None = None,
+    lpo_number: str | None = None,
     notes: str | None = None,
     enforce_price_permission: bool = False,
 ) -> Invoice:
@@ -244,10 +266,28 @@ def update_draft_invoice(
     if not items_data:
         raise ValidationError("Invoice must contain at least one item.")
 
+    if customer is not None:
+        if not customer.is_active or customer.is_deleted:
+            raise ValidationError("Cannot assign an inactive or archived customer.")
+        locked.customer = customer
+        locked.billing_address = customer.address
+        locked.shipping_address = customer.shipping_address or customer.address
+    if location is not None:
+        locked.location = location
+    if invoice_date is not None:
+        locked.invoice_date = invoice_date
     if invoice_type in (Invoice.InvoiceType.CASH, Invoice.InvoiceType.CREDIT):
         locked.invoice_type = invoice_type
     if due_date is not None:
         locked.due_date = due_date
+    if received_by is not None:
+        locked.received_by = received_by
+    if salesman_name is not None:
+        locked.salesman_name = salesman_name
+    if payment_terms is not None:
+        locked.payment_terms = payment_terms
+    if lpo_number is not None:
+        locked.lpo_number = lpo_number
     if notes is not None:
         locked.notes = notes
 

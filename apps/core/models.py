@@ -113,11 +113,26 @@ class StoreLocation(TimeStampedModel):
 class StoreSettings(TimeStampedModel):
     """Singleton configuration for wholesale store identity, numbering, and stock rules."""
 
-    store_name = models.CharField(max_length=150, default="MARINA SHOES")
-    tagline = models.CharField(max_length=200, default="Wholesale Footwear Trading", blank=True)
+    store_name = models.CharField(max_length=150, default="MARINA SHOES", verbose_name="Store Name (English)")
+    store_name_ar = models.CharField(max_length=150, default="مارينا شوز", blank=True, verbose_name="Store Name (Arabic)")
+    tagline = models.CharField(
+        max_length=200,
+        default="Sales All Kinds of Shoes (Wholesale & Retails)",
+        blank=True,
+        verbose_name="Tagline (English)",
+    )
+    tagline_ar = models.CharField(
+        max_length=200,
+        default="لبيع كافة أنواع الأحذية (جملة ومفرق)",
+        blank=True,
+        verbose_name="Tagline (Arabic)",
+    )
     state_code = models.CharField(max_length=10, default="KW", verbose_name="Governorate / Region")
-    address = models.TextField(blank=True)
-    phone = models.CharField(max_length=40, blank=True)
+    address = models.TextField(blank=True, default="Kuwait - Al-Jazaer Street - Al-Hamidi Bldg.", verbose_name="Address (English)")
+    address_ar = models.TextField(blank=True, default="الكويت - شارع الجزائر - عمارة الحميدي", verbose_name="Address (Arabic)")
+    phone = models.CharField(max_length=40, blank=True, default="99768427", verbose_name="Primary Phone / Mobile")
+    secondary_phone = models.CharField(max_length=40, blank=True, default="55870005", verbose_name="Secondary Phone")
+    fax = models.CharField(max_length=40, blank=True, default="22495391", verbose_name="Tel / Fax")
     email = models.EmailField(blank=True)
     currency_code = models.CharField(max_length=10, default=settings.DEFAULT_CURRENCY_CODE)
     currency_symbol = models.CharField(max_length=10, default=settings.DEFAULT_CURRENCY_SYMBOL)
@@ -135,6 +150,18 @@ class StoreSettings(TimeStampedModel):
     invoice_terms = models.TextField(
         blank=True,
         default="Received the above goods in good condition and I agree to pay the amount at the time of request.",
+    )
+    return_notice = models.CharField(
+        max_length=255,
+        blank=True,
+        default="GOODS ONCE SOLD WILL NOT BE TAKEN BACK OR EXCHANGED.",
+        verbose_name="Return / Exchange Notice (English)",
+    )
+    return_notice_ar = models.CharField(
+        max_length=255,
+        blank=True,
+        default="البضاعة المباعة لا ترد ولا تستبدل",
+        verbose_name="Return / Exchange Notice (Arabic)",
     )
     default_credit_days = models.PositiveIntegerField(default=30)
     default_pairs_per_carton = models.PositiveIntegerField(

@@ -6,6 +6,7 @@ class CustomerForm(forms.ModelForm):
     class Meta:
         model = Customer
         fields = [
+            "customer_code",
             "name",
             "phone",
             "whatsapp_number",

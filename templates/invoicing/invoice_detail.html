@@ -8,7 +8,10 @@
     <h1 class="text-2xl font-bold text-slate-900">{{ invoice }} <span class="ml-2 px-2.5 py-0.5 rounded-full text-xs font-bold {% if invoice.invoice_type == 'CASH' %}bg-emerald-100 text-emerald-800{% else %}bg-sky-100 text-sky-800{% endif %}">{{ invoice.get_invoice_type_display }}</span></h1>
     <p class="text-sm text-slate-500">
       {% trans "Customer:" %} <a href="{% url 'customers:customer_detail' invoice.customer_id %}" class="text-sky-700 hover:underline">{{ invoice.customer.name }}</a>
+      {% if invoice.customer.customer_code %}({{ invoice.customer.customer_code }}){% endif %}
       &middot; {% trans "Date:" %} {{ invoice.invoice_date }} &middot; {% trans "Due:" %} {{ invoice.due_date }}
+      &middot; {% trans "Payment Terms:" %} {{ invoice.display_payment_terms }}
+      {% if invoice.lpo_number %}&middot; {% trans "L.P.O. No.:" %} <span class="font-mono font-semibold">{{ invoice.lpo_number }}</span>{% endif %}
       &middot; {% trans "Status:" %} <span class="font-semibold">{{ invoice.get_status_display }}</span>
     </p>
   </div>
@@ -48,25 +51,27 @@
   <table class="w-full text-left text-sm">
     <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
       <tr>
+        <th class="px-4 py-3">#</th>
         <th class="px-4 py-3">{% trans "Description" %}</th>
-        <th class="px-4 py-3">{% trans "Model No." %}</th>
+        <th class="px-4 py-3">{% trans "Model Number" %}</th>
         <th class="px-4 py-3 text-right">{% trans "Qty (Pairs)" %}</th>
         <th class="px-4 py-3 text-right">{% trans "Degen" %}</th>
         <th class="px-4 py-3 text-right">{% trans "Price / Degen (KD)" %}</th>
-        <th class="px-4 py-3 text-right">{% trans "Disc" %}</th>
+        <th class="px-4 py-3 text-right">{% trans "Item Disc" %}</th>
         <th class="px-4 py-3 text-right">{% trans "Total (KD)" %}</th>
       </tr>
     </thead>
     <tbody class="divide-y divide-slate-100">
       {% for it in invoice.items.all %}
       <tr>
-        <td class="px-4 py-3">{{ it.description }}<div class="text-xs font-mono text-slate-400">{{ it.variant.sku }}</div></td>
+        <td class="px-4 py-3 text-slate-500">{{ forloop.counter }}</td>
+        <td class="px-4 py-3">{{ it.description|default:it.variant.product.description }}<div class="text-xs font-mono text-slate-400">{{ it.variant.sku }}</div></td>
         <td class="px-4 py-3 font-mono font-semibold">{{ it.model_no|default:it.variant.product.style_code|default:"—" }}</td>
         <td class="px-4 py-3 text-right">{{ it.pair_quantity }}</td>
         <td class="px-4 py-3 text-right font-semibold">{{ it.quantity }}</td>
         <td class="px-4 py-3 text-right">{{ it.unit_price }}</td>
-        <td class="px-4 py-3 text-right">{{ it.discount_amount }}</td>
-        <td class="px-4 py-3 text-right font-semibold">{{ it.line_total }}</td>
+        <td class="px-4 py-3 text-right">{% if it.effective_item_discount > 0 %}{{ it.effective_discount_percent }}% (-{{ it.effective_item_discount }}){% else %}0.000{% endif %}</td>
+        <td class="px-4 py-3 text-right font-semibold">{{ it.item_net_total }}</td>
       </tr>
       {% endfor %}
     </tbody>
@@ -77,11 +82,14 @@
   <div class="bg-white rounded-xl border border-slate-200 p-5">
     <h2 class="font-semibold text-slate-800 mb-3">{% trans "Wholesale Totals" %}</h2>
     <dl class="space-y-1.5 text-sm">
-      <div class="flex justify-between"><dt class="text-slate-500">{% trans "Subtotal" %}</dt><dd>{{ store_settings.currency_symbol|default:"KD" }} {{ invoice.subtotal }}</dd></div>
-      {% if invoice.discount_total > 0 %}
-      <div class="flex justify-between"><dt class="text-slate-500">{% trans "Discount" %}</dt><dd>-{{ store_settings.currency_symbol|default:"KD" }} {{ invoice.discount_total }}</dd></div>
+      <div class="flex justify-between"><dt class="text-slate-500">{% trans "Total Amount" %}</dt><dd>{{ store_settings.currency_symbol|default:"KD" }} {{ invoice.subtotal }}</dd></div>
+      {% if invoice.total_item_discount > 0 %}
+      <div class="flex justify-between"><dt class="text-slate-500">{% trans "Total Item Disc." %}</dt><dd>-{{ store_settings.currency_symbol|default:"KD" }} {{ invoice.total_item_discount }}</dd></div>
       {% endif %}
-      <div class="flex justify-between font-bold text-base pt-2 border-t"><dt>{% trans "Grand Total" %}</dt><dd>{{ store_settings.currency_symbol|default:"KD" }} {{ invoice.grand_total }}</dd></div>
+      {% if invoice.invoice_discount > 0 %}
+      <div class="flex justify-between"><dt class="text-slate-500">{% trans "Invoice Disc." %}</dt><dd>-{{ store_settings.currency_symbol|default:"KD" }} {{ invoice.invoice_discount }}</dd></div>
+      {% endif %}
+      <div class="flex justify-between font-bold text-base pt-2 border-t"><dt>{% trans "Net." %}</dt><dd>{{ store_settings.currency_symbol|default:"KD" }} {{ invoice.grand_total }}</dd></div>
       <div class="text-xs text-slate-600 italic">{{ invoice.amount_in_words }}</div>
       <div class="flex justify-between text-emerald-700 pt-1"><dt>{% trans "Amount Paid" %}</dt><dd>{{ store_settings.currency_symbol|default:"KD" }} {{ invoice.amount_paid }}</dd></div>
       <div class="flex justify-between text-sky-700"><dt>{% trans "Credited (Credit Notes)" %}</dt><dd>{{ store_settings.currency_symbol|default:"KD" }} {{ invoice.credited_total }}</dd></div>

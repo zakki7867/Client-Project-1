@@ -30,7 +30,7 @@
     <tbody class="divide-y divide-slate-100">
       {% for c in customers %}
       <tr class="hover:bg-slate-50">
-        <td class="px-4 py-3 font-semibold text-sky-700"><a href="{% url 'customers:customer_detail' c.pk %}" class="hover:underline">{{ c.name }}</a></td>
+        <td class="px-4 py-3 font-semibold text-sky-700"><a href="{% url 'customers:customer_detail' c.pk %}" class="hover:underline">{{ c.name }}</a>{% if c.customer_code %} <span class="text-xs font-mono text-slate-400">({{ c.customer_code }})</span>{% endif %}</td>
         <td class="px-4 py-3">{{ c.phone }}</td>
         <td class="px-4 py-3 text-slate-600">{{ c.address|default:c.city|default:"—" }}</td>
         <td class="px-4 py-3 text-right">{{ store_settings.currency_symbol|default:"KD" }} {{ c.credit_limit }}</td>

@@ -30,7 +30,13 @@ class CustomerListView(RoleRequiredMixin, ListView):
         qs = Customer.objects.with_balances()
         q = self.request.GET.get("q", "").strip()
         if q:
-            qs = qs.filter(Q(name__icontains=q) | Q(phone__icontains=q) | Q(address__icontains=q) | Q(city__icontains=q))
+            qs = qs.filter(
+                Q(customer_code__icontains=q)
+                | Q(name__icontains=q)
+                | Q(phone__icontains=q)
+                | Q(address__icontains=q)
+                | Q(city__icontains=q)
+            )
         return qs
 
 

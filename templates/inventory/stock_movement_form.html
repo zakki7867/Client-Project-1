@@ -31,7 +31,7 @@
       <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
         <tr>
           <th class="px-3 py-3 font-semibold">{% trans "Date & Time" %}</th>
-          <th class="px-3 py-3 font-semibold">{% trans "Product / Model No" %}</th>
+          <th class="px-3 py-3 font-semibold">{% trans "Description / Model Number" %}</th>
           <th class="px-3 py-3 font-semibold">{% trans "Movement Type" %}</th>
           <th class="px-3 py-3 font-semibold text-right">{% trans "Added (C/P)" %}</th>
           <th class="px-3 py-3 font-semibold text-right">{% trans "Removed (C/P)" %}</th>
@@ -46,7 +46,7 @@
         <tr class="hover:bg-slate-50">
           <td class="px-3 py-3 whitespace-nowrap text-xs text-slate-500">{{ m.created_at|date:"Y-m-d H:i" }}</td>
           <td class="px-3 py-3 text-xs">
-            <a href="{% url 'inventory:variant_history' m.variant_id %}" class="font-semibold text-sky-700 hover:underline">{{ m.variant.product.name }}</a>
+            <a href="{% url 'inventory:variant_history' m.variant_id %}" class="font-semibold text-sky-700 hover:underline">{{ m.variant.product.description }}</a>
             <div class="font-mono text-slate-400">{{ m.variant.product.style_code|default:m.variant.sku }}</div>
           </td>
           <td class="px-3 py-3 text-xs">{{ m.get_movement_type_display }}</td>

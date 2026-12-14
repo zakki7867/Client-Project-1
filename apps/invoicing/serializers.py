@@ -25,6 +25,8 @@ class InvoiceItemSerializer(serializers.ModelSerializer):
             "quantity",
             "pair_quantity",
             "unit_price",
+            "discount_percent",
+            "item_discount_amount",
             "discount_amount",
             "line_total",
         ]
@@ -33,6 +35,8 @@ class InvoiceItemSerializer(serializers.ModelSerializer):
 class InvoiceSerializer(serializers.ModelSerializer):
     items = InvoiceItemSerializer(many=True, read_only=True)
     customer_name = serializers.CharField(source="customer.name", read_only=True)
+    customer_code = serializers.CharField(source="customer.customer_code", read_only=True)
+    total_item_discount = serializers.DecimalField(max_digits=13, decimal_places=3, read_only=True)
     balance_due = serializers.DecimalField(max_digits=13, decimal_places=3, read_only=True)
 
     class Meta:
@@ -43,18 +47,23 @@ class InvoiceSerializer(serializers.ModelSerializer):
             "financial_year",
             "invoice_type",
             "customer",
+            "customer_code",
             "customer_name",
             "invoice_date",
             "due_date",
             "place_of_supply_state",
             "status",
             "subtotal",
+            "total_item_discount",
+            "invoice_discount",
             "discount_total",
             "grand_total",
             "amount_paid",
             "balance_due",
             "received_by",
             "salesman_name",
+            "payment_terms",
+            "lpo_number",
             "items",
         ]
 

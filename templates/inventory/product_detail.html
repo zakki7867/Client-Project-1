@@ -1,12 +1,13 @@
 {% extends "base.html" %}
 {% load i18n %}
-{% block title %}{{ product.name }} — {{ store_settings.store_name|default:"MARINA SHOES" }}{% endblock %}
+{% block title %}{{ product.description }} — {{ store_settings.store_name|default:"MARINA SHOES" }}{% endblock %}
 {% block content %}
 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
   <div>
-    <div class="text-xs uppercase tracking-wider text-slate-400">{{ product.brand.name }} &middot; {{ product.category.name }}</div>
-    <h1 class="text-2xl font-bold text-slate-900">{{ product.name }}</h1>
-    <p class="text-sm text-slate-500">{% trans "Model No:" %} <span class="font-mono font-semibold text-slate-700">{{ product.style_code|default:"—" }}</span> &middot; {% trans "Category:" %} <strong>{{ product.category.name }}</strong> &middot; {% trans "Pairs per Carton:" %} <strong>{{ product.units_per_degen }} {% trans "pairs" %}</strong> &middot; {% trans "Status:" %} {{ product.get_status_display }}</p>
+    <div class="text-xs uppercase tracking-wider text-slate-400">{{ product.category.name }}</div>
+    <h1 class="text-2xl font-bold text-slate-900">{{ product.description }}</h1>
+    <p class="text-sm text-slate-500">{% trans "Model Number:" %} <span class="font-mono font-semibold text-slate-700">{{ product.style_code|default:"—" }}</span> &middot; {% trans "Category:" %} <strong>{{ product.category.name }}</strong> &middot; {% trans "Pairs per Carton:" %} <strong>{{ product.units_per_degen }} {% trans "pairs" %}</strong> &middot; {% trans "Status:" %} {{ product.get_status_display }}</p>
+    {% if product.notes %}<p class="text-xs text-slate-500 mt-1">{{ product.notes }}</p>{% endif %}
   </div>
   <div class="flex flex-wrap gap-2">
     <a href="{% url 'inventory:product_list' %}" class="px-3.5 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">{% trans "All Products" %}</a>
@@ -25,9 +26,8 @@
   <table class="w-full text-left text-sm">
     <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
       <tr>
-        <th class="px-4 py-3 font-semibold">{% trans "Model No" %}</th>
+        <th class="px-4 py-3 font-semibold">{% trans "Model Number" %}</th>
         <th class="px-4 py-3 font-semibold">{% trans "SKU" %}</th>
-        <th class="px-4 py-3 font-semibold">{% trans "Size / Color" %}</th>
         {% if user.is_owner or user.is_manager or user.is_storekeeper %}
         <th class="px-4 py-3 font-semibold text-right">{% trans "Cost / Carton" %}</th>
         {% endif %}
@@ -43,7 +43,6 @@
       <tr class="hover:bg-slate-50">
         <td class="px-4 py-3 font-mono font-semibold">{{ product.style_code|default:v.sku }}</td>
         <td class="px-4 py-3 font-mono text-xs font-semibold">{{ v.sku }}</td>
-        <td class="px-4 py-3">{{ v.size }} &middot; {{ v.color }}</td>
         {% if user.is_owner or user.is_manager or user.is_storekeeper %}
         <td class="px-4 py-3 text-right">{{ store_settings.currency_symbol|default:"KD" }} {{ v.cost_price }}</td>
         {% endif %}
@@ -65,7 +64,7 @@
       </tr>
       {% empty %}
       <tr>
-        <td colspan="9" class="px-4 py-6 text-center text-slate-500">{% trans "No wholesale packs added yet. Add one below." %}</td>
+        <td colspan="8" class="px-4 py-6 text-center text-slate-500">{% trans "No wholesale packs added yet. Add one below." %}</td>
       </tr>
       {% endfor %}
     </tbody>
@@ -74,7 +73,7 @@
 
 {% if user.is_owner or user.is_manager or user.is_storekeeper %}
 <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
-  <h2 class="text-lg font-bold text-slate-900 mb-3">{% trans "Add Size / Color Variant" %}</h2>
+  <h2 class="text-lg font-bold text-slate-900 mb-3">{% trans "Add Pack / SKU Variant" %}</h2>
   {% if variant_form.non_field_errors %}
   <div class="mb-3 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-sm">{{ variant_form.non_field_errors|join:", " }}</div>
   {% endif %}

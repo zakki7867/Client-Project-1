@@ -12,7 +12,7 @@ from apps.audit.models import AuditLog
 from apps.customers.models import Customer
 from apps.expenses.models import Expense
 from apps.finance.services import get_profit_and_loss
-from apps.inventory.models import Brand, Category, Product, ProductVariant, StockMovement
+from apps.inventory.models import Category, Product, ProductVariant, StockMovement
 from apps.inventory.services import record_stock_movement
 from apps.invoicing.models import Invoice
 from apps.invoicing.services import cancel_invoice, create_invoice, render_invoice_pdf_bytes
@@ -25,8 +25,7 @@ from apps.reports.services import report_stock
 @pytest.fixture
 def rbac_world(db, owner_user):
     cat = Category.objects.create(name="RBAC Shoes")
-    brand = Brand.objects.create(name="RBAC Brand")
-    prod = Product.objects.create(name="RBAC Loafer", style_code="RBAC-8", category=cat, brand=brand)
+    prod = Product.objects.create(description="RBAC Loafer", style_code="RBAC-8", category=cat)
     var = ProductVariant.objects.create(
         product=prod, size="8", color="Tan", sku="RBAC-8-TAN",
         cost_price=Decimal("400.00"), wholesale_price=Decimal("700.00"),

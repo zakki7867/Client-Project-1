@@ -405,14 +405,14 @@ def import_products_from_file(uploaded_file, user, location: StoreLocation | Non
 
     for idx, r in enumerate(rows, start=2):
         norm = {str(k).strip().lower(): ("" if v is None else str(v).strip()) for k, v in r.items()}
-        prod_name = norm.get("product") or norm.get("product name")
+        prod_desc = norm.get("description") or norm.get("product") or norm.get("product name")
         cat_name = norm.get("category") or "General"
-        brand_name = norm.get("brand") or "Marina"
-        size = norm.get("size") or "Free"
-        color = norm.get("color") or "Standard"
+        brand_name = norm.get("brand") or ""
+        size = norm.get("size") or ""
+        color = norm.get("color") or ""
         sku = norm.get("sku") or ""
-        if not prod_name:
-            raise ValidationError(f"Row {idx}: missing product name.")
+        if not prod_desc:
+            raise ValidationError(f"Row {idx}: missing product description.")
 
         default_ppc = StoreSettings.get_settings().default_pairs_per_carton
         try:
@@ -433,15 +433,15 @@ def import_products_from_file(uploaded_file, user, location: StoreLocation | Non
         if gender_val not in Product.Gender.values:
             gender_val = Product.Gender.UNISEX
 
-        model_no = norm.get("model no") or norm.get("model") or norm.get("style code") or ""
+        model_no = norm.get("model number") or norm.get("model no") or norm.get("model") or norm.get("style code") or ""
         cat, _ = Category.objects.get_or_create(name=cat_name)
-        brand, _ = Brand.objects.get_or_create(name=brand_name)
+        brand = Brand.objects.get_or_create(name=brand_name)[0] if brand_name else None
         product, _ = Product.objects.get_or_create(
-            name=prod_name,
-            brand=brand,
+            description=prod_desc,
+            style_code=model_no,
             defaults={
                 "category": cat,
-                "style_code": model_no,
+                "brand": brand,
                 "units_per_degen": units_per_degen,
                 "gender": gender_val,
             },
@@ -451,6 +451,10 @@ def import_products_from_file(uploaded_file, user, location: StoreLocation | Non
 
         existing = ProductVariant.all_objects.filter(sku=sku).first() if sku else None
         if existing:
+            if existing.product.is_deleted:
+                existing.product.is_deleted = False
+                existing.product.deleted_at = None
+                existing.product.save(update_fields=["is_deleted", "deleted_at", "updated_at"])
             existing.cost_price = cost
             existing.wholesale_price = wholesale
             existing.reorder_level = reorder
@@ -490,11 +494,11 @@ def import_products_from_file(uploaded_file, user, location: StoreLocation | Non
 
 
 def get_low_stock_variants():
-    return ProductVariant.objects.select_related("product", "product__brand", "product__category").low_stock()
+    return ProductVariant.objects.select_related("product", "product__category").low_stock()
 
 
 def get_out_of_stock_variants():
-    return ProductVariant.objects.select_related("product", "product__brand", "product__category").out_of_stock()
+    return ProductVariant.objects.select_related("product", "product__category").out_of_stock()
 
 
 def get_out_of_stock_count() -> int:

@@ -9,7 +9,7 @@ from apps.accounts.models import User
 from apps.core.models import StoreLocation, StoreSettings
 from apps.customers.models import Customer
 from apps.expenses.models import Expense
-from apps.inventory.models import Brand, Category, Product, ProductVariant
+from apps.inventory.models import Category, Product, ProductVariant
 from apps.inventory.services import transfer_stock
 from apps.invoicing.models import Invoice
 from apps.invoicing.services import create_invoice
@@ -27,12 +27,19 @@ class Command(BaseCommand):
             raise CommandError("Refusing to run seed_data when DEBUG=False.")
         store = StoreSettings.get_settings()
         store.store_name = "MARINA SHOES"
-        store.tagline = "Wholesale Footwear Trading"
+        store.store_name_ar = "مارينا شوز"
+        store.tagline = "Sales All Kinds of Shoes (Wholesale & Retails)"
+        store.tagline_ar = "لبيع كافة أنواع الأحذية (جملة ومفرق)"
         store.state_code = "KW"
         store.currency_code = "KWD"
         store.currency_symbol = "KD"
-        store.address = "Salem Al Mubarak St, Block 4, Salmiya, Kuwait"
-        store.phone = "+965 2571 8400"
+        store.address = "Kuwait - Al-Jazaer Street - Al-Hamidi Bldg."
+        store.address_ar = "الكويت - شارع الجزائر - عمارة الحميدي"
+        store.phone = "99768427"
+        store.secondary_phone = "55870005"
+        store.fax = "22495391"
+        store.return_notice = "GOODS ONCE SOLD WILL NOT BE TAKEN BACK OR EXCHANGED."
+        store.return_notice_ar = "البضاعة المباعة لا ترد ولا تستبدل"
         store.save()
 
         main_loc = StoreLocation.get_default()
@@ -94,43 +101,39 @@ class Command(BaseCommand):
         storekeeper = users["storekeeper"]
 
         cats = {name: Category.objects.get_or_create(name=name)[0] for name in ["Men's Shoes", "Loafers", "Sandals", "Formal", "Sports"]}
-        brands = {name: Brand.objects.get_or_create(name=name)[0] for name in ["Marina Classic", "Marina Sport", "GulfWalk", "DesertStride"]}
 
         product_specs = [
-            ("Men's Shoes Classic", "HA-11", "Men's Shoes", "Marina Classic", "MEN", 24, [
-                ("40-44", "Black", "HA-11-BLK", "20.000", "26.000", 10, 50),
-                ("40-44", "Brown", "HA-11-BRN", "20.000", "26.000", 10, 20),
+            ("Men's Shoes Classic", "HA-11", "Men's Shoes", "MEN", 24, [
+                ("HA-11-01", "20.000", "26.000", 10, 50),
+                ("HA-11-02", "20.000", "26.000", 10, 20),
             ]),
-            ("Comfort Slip-On", "HA-02", "Loafers", "Marina Classic", "MEN", 24, [
-                ("40-44", "Tan", "HA-02-TAN", "21.000", "27.000", 10, 25),
+            ("Comfort Slip-On", "HA-02", "Loafers", "MEN", 24, [
+                ("HA-02-01", "21.000", "27.000", 10, 25),
             ]),
-            ("Gulf Comfort Sandal", "HA-04", "Sandals", "GulfWalk", "MEN", 12, [
-                ("40-45", "Brown", "HA-04-BRN", "18.000", "27.000", 8, 8),
+            ("Gulf Comfort Sandal", "HA-04", "Sandals", "MEN", 12, [
+                ("HA-04-01", "18.000", "27.000", 8, 8),
             ]),
-            ("Executive Oxford Brogue", "HA-05", "Formal", "Marina Classic", "MEN", 24, [
-                ("40-44", "Black", "HA-05-BLK", "22.000", "27.000", 10, 30),
+            ("Executive Oxford Brogue", "HA-05", "Formal", "MEN", 24, [
+                ("HA-05-01", "22.000", "27.000", 10, 30),
             ]),
-            ("Pro Court Trainer", "HA-21", "Sports", "DesertStride", "UNISEX", 12, [
-                ("39-44", "White", "HA-21-WHT", "19.500", "27.000", 10, 15),
+            ("Pro Court Trainer", "HA-21", "Sports", "UNISEX", 12, [
+                ("HA-21-01", "19.500", "27.000", 10, 15),
             ]),
         ]
 
         variants_map = {}
         grn_items = []
-        for pname, scode, cname, bname, gender, upd, vlist in product_specs:
+        for pdesc, scode, cname, gender, upd, vlist in product_specs:
             prod = Product.objects.create(
-                name=pname,
+                description=pdesc,
                 style_code=scode,
                 category=cats[cname],
-                brand=brands[bname],
                 gender=gender,
                 units_per_degen=upd,
             )
-            for size, color, sku, cost, wprice, reorder, init_qty in vlist:
+            for sku, cost, wprice, reorder, init_qty in vlist:
                 var = ProductVariant.objects.create(
                     product=prod,
-                    size=size,
-                    color=color,
                     sku=sku,
                     barcode=f"629{len(variants_map) + 100001}",
                     cost_price=Decimal(cost),
@@ -153,13 +156,14 @@ class Command(BaseCommand):
         transfer_stock(
             from_location=main_loc,
             to_location=warehouse,
-            items_data=[{"variant": variants_map["HA-11-BLK"], "quantity": 5}],
+            items_data=[{"variant": variants_map["HA-11-01"], "quantity": 5}],
             notes="Initial Shuwaikh warehouse allocation",
             user=storekeeper,
         )
         record_supplier_payment(supplier=sup1, amount=Decimal("500.000"), payment_mode="BANK", user=manager, reference_no="KFAST-8821")
 
         c1 = Customer.objects.create(
+            customer_code="C-1001",
             name="Hawalli Footwear Gallery",
             phone="+96599112233",
             whatsapp_number="+96599112233",
@@ -170,6 +174,7 @@ class Command(BaseCommand):
             payment_terms_days=30,
         )
         c2 = Customer.objects.create(
+            customer_code="C-1002",
             name="Farwaniya Shoe Mart",
             phone="+96599334455",
             whatsapp_number="+96599334455",
@@ -180,6 +185,7 @@ class Command(BaseCommand):
             payment_terms_days=15,
         )
         c3 = Customer.objects.create(
+            customer_code="C-1003",
             name="Fahaheel Footwear Palace",
             phone="+96599556677",
             address="Makkah St",
@@ -194,12 +200,14 @@ class Command(BaseCommand):
             customer=c1,
             location=main_loc,
             invoice_type=Invoice.InvoiceType.CREDIT,
+            payment_terms="Net 30 Days",
+            lpo_number="LPO-2026-01",
             items_data=[
-                {"variant": variants_map["HA-11-BLK"], "quantity": 2},
-                {"variant": variants_map["HA-02-TAN"], "quantity": 2},
-                {"variant": variants_map["HA-04-BRN"], "quantity": 2},
-                {"variant": variants_map["HA-05-BLK"], "quantity": 2},
-                {"variant": variants_map["HA-21-WHT"], "quantity": 2},
+                {"variant": variants_map["HA-11-01"], "quantity": 2},
+                {"variant": variants_map["HA-02-01"], "quantity": 2},
+                {"variant": variants_map["HA-04-01"], "quantity": 2},
+                {"variant": variants_map["HA-05-01"], "quantity": 2},
+                {"variant": variants_map["HA-21-01"], "quantity": 2},
             ],
             invoice_date=today - timedelta(days=2),
             user=billing,
@@ -210,7 +218,7 @@ class Command(BaseCommand):
             customer=c2,
             location=main_loc,
             invoice_type=Invoice.InvoiceType.CREDIT,
-            items_data=[{"variant": variants_map["HA-11-BRN"], "quantity": 4}],
+            items_data=[{"variant": variants_map["HA-11-02"], "quantity": 4}],
             invoice_date=today - timedelta(days=35),
             due_date=today - timedelta(days=20),
             user=billing,
@@ -220,7 +228,7 @@ class Command(BaseCommand):
             customer=c3,
             location=main_loc,
             invoice_type=Invoice.InvoiceType.CASH,
-            items_data=[{"variant": variants_map["HA-05-BLK"], "quantity": 3}],
+            items_data=[{"variant": variants_map["HA-05-01"], "quantity": 3}],
             invoice_date=today,
             user=billing,
         )

@@ -115,7 +115,7 @@
       <ul class="divide-y divide-slate-100 text-sm">
         {% for tp in top_products %}
         <li class="py-2 flex justify-between">
-          <span class="truncate pr-2">{{ tp.variant__product__name }} <span class="text-xs text-slate-400">({{ tp.variant__product__style_code|default:tp.variant__sku }})</span></span>
+          <span class="truncate pr-2">{{ tp.variant__product__description }} <span class="text-xs text-slate-400">({{ tp.variant__product__style_code|default:tp.variant__sku }})</span></span>
           <span class="font-semibold shrink-0">{{ tp.units }} {% trans "Degen" %}</span>
         </li>
         {% empty %}
@@ -160,8 +160,8 @@
           {% for v in low_stock_items %}
           <tr>
             <td class="py-2 pr-2">
-              <div class="font-medium text-slate-800">{{ v.product.name }}</div>
-              <div class="text-xs text-slate-400 font-mono">{{ v.sku }} &middot; {{ v.color }} / {{ v.size }}</div>
+              <div class="font-medium text-slate-800">{{ v.product.description }}</div>
+              <div class="text-xs text-slate-400 font-mono">{{ v.sku }}</div>
             </td>
             <td class="py-2 text-right font-semibold {% if v.calculated_stock <= 0 %}text-rose-700{% else %}text-amber-700{% endif %}">
               {{ v.calculated_stock }}

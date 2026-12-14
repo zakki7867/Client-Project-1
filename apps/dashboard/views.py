@@ -69,7 +69,7 @@ class DashboardHomeView(LoginRequiredMixin, TemplateView):
 
         top_products = list(
             InvoiceItem.objects.filter(invoice__status__in=[Invoice.Status.ISSUED, Invoice.Status.PARTIAL, Invoice.Status.PAID])
-            .values("variant__sku", "variant__product__name", "variant__product__style_code")
+            .values("variant__sku", "variant__product__description", "variant__product__style_code")
             .annotate(units=Sum("quantity"), rev=Sum("line_total"))
             .order_by("-units")[:5]
         )

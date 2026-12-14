@@ -17,8 +17,8 @@ class SalesOrderForm(forms.Form):
 class SalesLineItemForm(forms.Form):
     variant = forms.ModelChoiceField(
         queryset=ProductVariant.objects.filter(is_active=True, product__status="ACTIVE")
-        .select_related("product", "product__brand")
-        .order_by("product__name", "size")
+        .select_related("product", "product__category")
+        .order_by("product__description", "product__style_code", "sku")
     )
     quantity = forms.IntegerField(min_value=1, label="Degen", widget=forms.NumberInput(attrs={"min": "1", "placeholder": "1"}))
     unit_price = forms.DecimalField(

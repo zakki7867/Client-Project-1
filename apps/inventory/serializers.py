@@ -34,7 +34,8 @@ class ProductVariantSerializer(serializers.ModelSerializer):
     units_per_degen = serializers.IntegerField(read_only=True)
     is_low_stock = serializers.BooleanField(read_only=True)
     is_out_of_stock = serializers.BooleanField(read_only=True)
-    product_name = serializers.CharField(source="product.name", read_only=True)
+    description = serializers.CharField(source="product.description", read_only=True)
+    model_number = serializers.CharField(source="product.style_code", read_only=True)
     model_no = serializers.CharField(source="product.style_code", read_only=True)
     category_name = serializers.CharField(source="product.category.name", read_only=True)
     location_balances = StockBalanceSerializer(many=True, read_only=True)
@@ -44,11 +45,10 @@ class ProductVariantSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "product",
-            "product_name",
+            "description",
+            "model_number",
             "model_no",
             "category_name",
-            "size",
-            "color",
             "sku",
             "barcode",
             "cost_price",
@@ -77,23 +77,22 @@ class ProductVariantSerializer(serializers.ModelSerializer):
 class ProductSerializer(serializers.ModelSerializer):
     variants = ProductVariantSerializer(many=True, read_only=True)
     category_name = serializers.CharField(source="category.name", read_only=True)
-    brand_name = serializers.CharField(source="brand.name", read_only=True)
+    model_number = serializers.CharField(source="style_code", read_only=True)
 
     class Meta:
         model = Product
         fields = [
             "id",
-            "name",
+            "description",
             "style_code",
+            "model_number",
             "category",
             "category_name",
-            "brand",
-            "brand_name",
             "gender",
             "units_per_degen",
             "unit",
             "status",
-            "description",
+            "notes",
             "variants",
         ]
 

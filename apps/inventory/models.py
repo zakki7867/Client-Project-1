@@ -3,7 +3,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
-from django.db.models import F, Q, Sum, Value
+from django.db.models import F, Sum, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.text import slugify
@@ -53,7 +53,7 @@ class Brand(TimeStampedModel):
 
 
 class Product(SoftDeleteModel):
-    """Master wholesale footwear style (e.g., 'Men's Shoes HA-11') with configurable Degen pack size."""
+    """Master wholesale footwear item (e.g., Description + Model Number HA-11) with configurable Degen pack size."""
 
     class Gender(models.TextChoices):
         MEN = "MEN", _("Men")
@@ -65,16 +65,16 @@ class Product(SoftDeleteModel):
         ACTIVE = "ACTIVE", _("Active")
         INACTIVE = "INACTIVE", _("Inactive")
 
-    name = models.CharField(max_length=160, db_index=True, verbose_name="Product Name")
+    description = models.CharField(max_length=255, db_index=True, verbose_name="Description")
     style_code = models.CharField(
         max_length=50,
         blank=True,
         db_index=True,
-        verbose_name="Model No",
-        help_text="Model or article number (e.g., HA-11, HA-02).",
+        verbose_name="Model Number",
+        help_text="Model or item reference number (e.g., HA-11, HA-02).",
     )
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="products")
-    brand = models.ForeignKey(Brand, on_delete=models.PROTECT, related_name="products")
+    brand = models.ForeignKey(Brand, on_delete=models.SET_NULL, related_name="products", null=True, blank=True)
     gender = models.CharField(max_length=10, choices=Gender.choices, default=Gender.UNISEX, db_index=True)
     units_per_degen = models.PositiveIntegerField(
         default=24,
@@ -85,13 +85,29 @@ class Product(SoftDeleteModel):
     unit = models.CharField(max_length=20, default="DEGEN")
     image = models.ImageField(upload_to="products/", blank=True, null=True, validators=[validate_image_upload])
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.ACTIVE, db_index=True)
-    description = models.TextField(blank=True)
+    notes = models.TextField(blank=True, verbose_name="Notes")
 
     class Meta:
-        ordering = ["name"]
+        ordering = ["description"]
 
     def __str__(self):
-        return f"{self.name} ({self.style_code})" if self.style_code else f"{self.brand.name} {self.name}"
+        return f"{self.description} ({self.style_code})" if self.style_code else self.description
+
+    @property
+    def name(self) -> str:
+        return self.description
+
+    @name.setter
+    def name(self, value: str) -> None:
+        self.description = value
+
+    @property
+    def model_number(self) -> str:
+        return self.style_code
+
+    @model_number.setter
+    def model_number(self, value: str) -> None:
+        self.style_code = value
 
 
 class ProductVariantQuerySet(SoftDeleteQuerySet):
@@ -126,8 +142,8 @@ class ProductVariant(SoftDeleteModel):
     """Specific wholesale pack/SKU of a Product. Stock & pricing are tracked per Degen/Carton."""
 
     product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="variants")
-    size = models.CharField(max_length=20, db_index=True, default="Assorted")
-    color = models.CharField(max_length=50, db_index=True, default="Standard")
+    size = models.CharField(max_length=20, db_index=True, blank=True, default="")
+    color = models.CharField(max_length=50, db_index=True, blank=True, default="")
     sku = models.CharField(max_length=64, unique=True, blank=True, db_index=True)
     barcode = models.CharField(max_length=64, unique=True, null=True, blank=True, db_index=True)
     cost_price = models.DecimalField(
@@ -152,14 +168,7 @@ class ProductVariant(SoftDeleteModel):
     all_objects = AllObjectsManager()
 
     class Meta:
-        ordering = ["product__name", "size", "color"]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["product", "size", "color"],
-                condition=Q(is_deleted=False),
-                name="uniq_active_variant_size_color",
-            )
-        ]
+        ordering = ["product__description", "sku"]
         indexes = [
             models.Index(fields=["sku"]),
             models.Index(fields=["barcode"]),
@@ -173,10 +182,17 @@ class ProductVariant(SoftDeleteModel):
         if self.barcode == "":
             self.barcode = None
         if not self.sku:
-            prefix = (self.product.style_code or slugify(self.product.name)[:6]).upper().replace("-", "")
-            col = slugify(self.color)[:3].upper() or "CLR"
-            sz = slugify(self.size).upper() or "SZ"
-            base_sku = f"{prefix}-{sz}-{col}"
+            raw_code = slugify(self.product.style_code).replace("-", "").upper()
+            raw_desc = slugify(self.product.description).replace("-", "").upper()[:6]
+            prefix = raw_code or raw_desc or "ITEM"
+            parts = [prefix]
+            sz = slugify(self.size).upper()
+            col = slugify(self.color)[:3].upper()
+            if sz:
+                parts.append(sz)
+            if col:
+                parts.append(col)
+            base_sku = "-".join(parts)
             candidate = base_sku
             suffix = 1
             while ProductVariant.all_objects.filter(sku=candidate).exclude(pk=self.pk).exists():
@@ -187,10 +203,14 @@ class ProductVariant(SoftDeleteModel):
 
     def __str__(self):
         model_ref = f" [{self.product.style_code}]" if self.product.style_code else ""
-        return f"{self.product.name}{model_ref} — {self.color} / {self.size} ({self.sku})"
+        return f"{self.product.description}{model_ref} ({self.sku})"
 
     @property
     def model_no(self) -> str:
+        return self.product.style_code
+
+    @property
+    def model_number(self) -> str:
         return self.product.style_code
 
     @property

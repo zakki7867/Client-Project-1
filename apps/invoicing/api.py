@@ -21,6 +21,8 @@ class InvoiceCreateAPISerializer(serializers.Serializer):
     invoice_discount = serializers.DecimalField(max_digits=13, decimal_places=3, required=False, default=Decimal("0.000"))
     amount_paid = serializers.DecimalField(max_digits=13, decimal_places=3, required=False, allow_null=True, default=None)
     place_of_supply_state = serializers.CharField(required=False, allow_blank=True)
+    payment_terms = serializers.CharField(required=False, allow_blank=True, default="")
+    lpo_number = serializers.CharField(required=False, allow_blank=True, default="")
     issue_now = serializers.BooleanField(default=True)
     override_credit_limit = serializers.BooleanField(default=False)
     notes = serializers.CharField(required=False, allow_blank=True, default="")
@@ -49,6 +51,8 @@ class InvoiceViewSet(viewsets.ModelViewSet):
                 invoice_discount=d.get("invoice_discount") or Decimal("0.000"),
                 amount_paid=d.get("amount_paid"),
                 place_of_supply_state=d.get("place_of_supply_state") or None,
+                payment_terms=d.get("payment_terms", ""),
+                lpo_number=d.get("lpo_number", ""),
                 notes=d.get("notes", ""),
                 items_data=d["items"],
                 issue_now=d.get("issue_now", True),

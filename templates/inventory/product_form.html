@@ -4,7 +4,7 @@
 {% block content %}
 <div class="max-w-3xl space-y-6">
   <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
-    <h1 class="text-xl font-bold text-slate-900 mb-4">{% if object %}{% trans "Edit Product:" %} {{ object.name }}{% else %}{% trans "New Shoe Product" %}{% endif %}</h1>
+    <h1 class="text-xl font-bold text-slate-900 mb-4">{% if object %}{% trans "Edit Product:" %} {{ object.description }}{% else %}{% trans "New Shoe Product" %}{% endif %}</h1>
     {% if form.non_field_errors %}
     <div class="mb-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-sm">{{ form.non_field_errors|join:", " }}</div>
     {% endif %}
@@ -12,7 +12,7 @@
       {% csrf_token %}
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {% for field in form %}
-        <div class="{% if field.name == 'description' %}sm:col-span-2{% endif %}">
+        <div class="{% if field.name == 'description' or field.name == 'notes' %}sm:col-span-2{% endif %}">
           <label class="block text-sm font-medium text-slate-700 mb-1" for="{{ field.id_for_label }}">{{ field.label }}</label>
           {{ field }}
           {% if field.help_text %}<p class="text-xs text-slate-500 mt-1">{{ field.help_text }}</p>{% endif %}
@@ -34,8 +34,7 @@
       <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
         <tr>
           <th class="px-4 py-2.5">{% trans "SKU" %}</th>
-          <th class="px-4 py-2.5">{% trans "Model No" %}</th>
-          <th class="px-4 py-2.5">{% trans "Size / Color" %}</th>
+          <th class="px-4 py-2.5">{% trans "Model Number" %}</th>
           <th class="px-4 py-2.5 text-right">{% trans "Carton" %}</th>
           <th class="px-4 py-2.5 text-right">{% trans "Pairs" %}</th>
           <th class="px-4 py-2.5 text-right">{% trans "Actions" %}</th>
@@ -46,7 +45,6 @@
         <tr>
           <td class="px-4 py-2.5 font-mono text-xs font-semibold">{{ v.sku }}</td>
           <td class="px-4 py-2.5 font-mono">{{ object.style_code|default:"—" }}</td>
-          <td class="px-4 py-2.5">{{ v.size }} / {{ v.color }}</td>
           <td class="px-4 py-2.5 text-right font-bold">{{ v.current_stock }}</td>
           <td class="px-4 py-2.5 text-right">{{ v.current_pairs }}</td>
           <td class="px-4 py-2.5 text-right space-x-2">

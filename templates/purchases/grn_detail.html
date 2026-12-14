@@ -19,7 +19,7 @@
       {% for it in grn.items.all %}
       <tr>
         <td class="px-4 py-3 font-mono text-xs"><a href="{% url 'inventory:variant_history' it.variant_id %}" class="text-sky-600 hover:underline">{{ it.variant.sku }}</a></td>
-        <td class="px-4 py-3">{{ it.variant.product.name }} ({{ it.variant.color }} / {{ it.variant.size }})</td>
+        <td class="px-4 py-3">{{ it.variant.product.description }}</td>
         <td class="px-4 py-3 text-right font-bold text-emerald-700">+{{ it.quantity_received }}</td>
         <td class="px-4 py-3 text-right">{{ store_settings.currency_symbol|default:"KD" }} {{ it.unit_cost }}</td>
         <td class="px-4 py-3 text-right font-semibold">{{ store_settings.currency_symbol|default:"KD" }} {{ it.line_total }}</td>

@@ -41,7 +41,13 @@ class InvoiceListView(RoleRequiredMixin, ListView):
         status_filter = self.request.GET.get("status", "").strip()
         inv_type = self.request.GET.get("type", "").strip()
         if q:
-            qs = qs.filter(Q(invoice_number__icontains=q) | Q(customer__name__icontains=q) | Q(customer__phone__icontains=q))
+            qs = qs.filter(
+                Q(invoice_number__icontains=q)
+                | Q(lpo_number__icontains=q)
+                | Q(customer__customer_code__icontains=q)
+                | Q(customer__name__icontains=q)
+                | Q(customer__phone__icontains=q)
+            )
         if status_filter:
             qs = qs.filter(status=status_filter)
         if inv_type in (Invoice.InvoiceType.CASH, Invoice.InvoiceType.CREDIT):
@@ -113,6 +119,8 @@ class InvoiceCreateView(RoleRequiredMixin, View):
                     payment_mode=cd.get("payment_mode") or "CASH",
                     received_by=cd.get("received_by", ""),
                     salesman_name=cd.get("salesman_name", ""),
+                    payment_terms=cd.get("payment_terms", ""),
+                    lpo_number=cd.get("lpo_number", ""),
                     notes=cd.get("notes", ""),
                     items_data=items,
                     issue_now=cd.get("issue_now", True),
@@ -160,12 +168,19 @@ class InvoiceDraftEditView(RoleRequiredMixin, View):
                 "invoice_discount": invoice.invoice_discount,
                 "received_by": invoice.received_by,
                 "salesman_name": invoice.salesman_name,
+                "payment_terms": invoice.payment_terms,
+                "lpo_number": invoice.lpo_number,
                 "notes": invoice.notes,
                 "issue_now": False,
             }
         )
         initial_lines = [
-            {"variant": it.variant_id, "quantity": it.quantity, "unit_price": it.unit_price}
+            {
+                "variant": it.variant_id,
+                "quantity": it.quantity,
+                "unit_price": it.unit_price,
+                "discount_percent": it.effective_discount_percent,
+            }
             for it in invoice.items.all()
         ]
         formset = InvoiceLineFormSet(prefix="items", initial=initial_lines)
@@ -192,9 +207,16 @@ class InvoiceDraftEditView(RoleRequiredMixin, View):
                     invoice=invoice,
                     items_data=items,
                     user=request.user,
+                    customer=cd["customer"],
+                    location=cd["location"],
+                    invoice_date=cd["invoice_date"],
                     invoice_discount=cd.get("invoice_discount") or 0,
                     invoice_type=cd["invoice_type"],
                     due_date=cd.get("due_date"),
+                    received_by=cd.get("received_by", ""),
+                    salesman_name=cd.get("salesman_name", ""),
+                    payment_terms=cd.get("payment_terms", ""),
+                    lpo_number=cd.get("lpo_number", ""),
                     notes=cd.get("notes", ""),
                     enforce_price_permission=True,
                 )

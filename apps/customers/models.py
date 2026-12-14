@@ -59,6 +59,13 @@ class ActiveCustomerManager(models.Manager):
 class Customer(SoftDeleteModel):
     """Wholesale footwear buyer / shop account with credit limit and payment terms."""
 
+    customer_code = models.CharField(
+        max_length=40,
+        blank=True,
+        db_index=True,
+        verbose_name="Customer No.",
+        help_text="Optional customer number / account reference shown on invoices.",
+    )
     name = models.CharField(max_length=160, db_index=True, verbose_name="Customer Name / Mr. / Messrs")
     phone = models.CharField(max_length=40, db_index=True, verbose_name="Telephone Number")
     whatsapp_number = models.CharField(max_length=40, blank=True)

@@ -5,7 +5,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.customers.models import Customer
-from apps.inventory.models import Brand, Category, Product, ProductVariant, StockMovement
+from apps.inventory.models import Category, Product, ProductVariant, StockMovement
 from apps.inventory.services import record_stock_movement
 from apps.invoicing.models import Invoice
 from apps.invoicing.services import create_invoice
@@ -21,8 +21,7 @@ from apps.payments.services import (
 @pytest.fixture
 def ledger_setup(db, store_settings, owner_user):
     cat = Category.objects.create(name="Boots")
-    brand = Brand.objects.create(name="DesertWalk")
-    prod = Product.objects.create(name="Chelsea Boot", style_code="CB-01", category=cat, brand=brand, units_per_degen=12)
+    prod = Product.objects.create(description="Chelsea Boot", style_code="CB-01", category=cat, units_per_degen=12)
     variant = ProductVariant.objects.create(
         product=prod,
         size="44",

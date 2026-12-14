@@ -69,6 +69,8 @@ class Invoice(TimeStampedModel):
 
     received_by = models.CharField(max_length=120, blank=True)
     salesman_name = models.CharField(max_length=120, blank=True)
+    payment_terms = models.CharField(max_length=100, blank=True, verbose_name="Payment Terms")
+    lpo_number = models.CharField(max_length=60, blank=True, verbose_name="L.P.O. No.")
     customer_signature = models.TextField(blank=True)
 
     notes = models.TextField(blank=True)
@@ -111,6 +113,8 @@ class Invoice(TimeStampedModel):
         "discount_total",
         "invoice_discount",
         "grand_total",
+        "payment_terms",
+        "lpo_number",
     )
 
     def save(self, *args, **kwargs):
@@ -144,6 +148,24 @@ class Invoice(TimeStampedModel):
     @property
     def subtotal_kd_parts(self) -> tuple[str, str]:
         return kd_fils_parts(self.subtotal)
+
+    @property
+    def total_item_discount(self) -> Decimal:
+        return money_round(max(self.discount_total - self.invoice_discount, Decimal("0.000")))
+
+    @property
+    def total_item_discount_kd_parts(self) -> tuple[str, str]:
+        return kd_fils_parts(self.total_item_discount)
+
+    @property
+    def invoice_discount_kd_parts(self) -> tuple[str, str]:
+        return kd_fils_parts(self.invoice_discount)
+
+    @property
+    def display_payment_terms(self) -> str:
+        if self.payment_terms:
+            return self.payment_terms
+        return self.get_invoice_type_display()
 
     @property
     def credited_total(self) -> Decimal:
@@ -183,12 +205,14 @@ class Invoice(TimeStampedModel):
 class InvoiceItem(models.Model):
     invoice = models.ForeignKey(Invoice, on_delete=models.CASCADE, related_name="items")
     variant = models.ForeignKey(ProductVariant, on_delete=models.PROTECT, related_name="invoice_items")
-    description = models.CharField(max_length=200)
-    model_no = models.CharField(max_length=50, blank=True, verbose_name="Model No.")
+    description = models.CharField(max_length=255)
+    model_no = models.CharField(max_length=64, blank=True, verbose_name="Model No.")
     units_per_degen = models.PositiveIntegerField(default=24, validators=[MinValueValidator(1)])
     quantity = models.PositiveIntegerField(validators=[MinValueValidator(1)], verbose_name="Degen Qty")
     pair_quantity = models.PositiveIntegerField(default=1, verbose_name="Qty (Pairs)")
     unit_price = models.DecimalField(max_digits=13, decimal_places=3, verbose_name="Price per Degen")
+    discount_percent = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0.00"))
+    item_discount_amount = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
     discount_amount = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
     line_total = models.DecimalField(max_digits=13, decimal_places=3, default=Decimal("0.000"))
 
@@ -214,6 +238,37 @@ class InvoiceItem(models.Model):
     @property
     def line_total_kd_parts(self) -> tuple[str, str]:
         return kd_fils_parts(self.line_total)
+
+    @property
+    def effective_item_discount(self) -> Decimal:
+        if self.item_discount_amount > Decimal("0.000"):
+            return money_round(self.item_discount_amount)
+        if self.discount_amount > Decimal("0.000") and self.invoice_id and self.invoice.invoice_discount == Decimal("0.000"):
+            return money_round(self.discount_amount)
+        return Decimal("0.000")
+
+    @property
+    def effective_discount_percent(self) -> Decimal:
+        if self.discount_percent > Decimal("0.00"):
+            return self.discount_percent
+        gross = money_round(Decimal(self.quantity or 0) * self.unit_price)
+        disc = self.effective_item_discount
+        if gross > Decimal("0.000") and disc > Decimal("0.000"):
+            return ((disc / gross) * Decimal("100.00")).quantize(Decimal("0.01"))
+        return Decimal("0.00")
+
+    @property
+    def item_net_total(self) -> Decimal:
+        gross = money_round(Decimal(self.quantity or 0) * self.unit_price)
+        return max(money_round(gross - self.effective_item_discount), Decimal("0.000"))
+
+    @property
+    def item_net_total_kd_parts(self) -> tuple[str, str]:
+        return kd_fils_parts(self.item_net_total)
+
+    @property
+    def item_discount_kd_parts(self) -> tuple[str, str]:
+        return kd_fils_parts(self.effective_item_discount)
 
 
 class CreditNote(TimeStampedModel):

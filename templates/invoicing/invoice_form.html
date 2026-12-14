@@ -23,6 +23,8 @@
       <div><label class="block text-sm font-medium mb-1">{% trans "Region / Governorate" %}</label>{{ form.place_of_supply_state }}</div>
       <div><label class="block text-sm font-medium mb-1">{% trans "Received By" %}</label>{{ form.received_by }}</div>
       <div><label class="block text-sm font-medium mb-1">{% trans "Salesman" %}</label>{{ form.salesman_name }}</div>
+      <div><label class="block text-sm font-medium mb-1">{% trans "Payment Terms" %}</label>{{ form.payment_terms }}</div>
+      <div><label class="block text-sm font-medium mb-1">{% trans "L.P.O. No." %}</label>{{ form.lpo_number }}</div>
       <div class="flex items-center gap-2 pt-6">{{ form.issue_now }} <label class="text-sm font-medium" for="{{ form.issue_now.id_for_label }}">{{ form.issue_now.label }}</label></div>
       <div class="sm:col-span-3"><label class="block text-sm font-medium mb-1">{% trans "Notes" %}</label>{{ form.notes }}</div>
     </div>

@@ -13,6 +13,7 @@ class CustomerSerializer(serializers.ModelSerializer):
         model = Customer
         fields = [
             "id",
+            "customer_code",
             "name",
             "phone",
             "whatsapp_number",

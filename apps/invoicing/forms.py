@@ -31,6 +31,18 @@ class InvoiceCreateForm(forms.Form):
     payment_mode = forms.ChoiceField(choices=CustomerPayment.PaymentMode.choices, required=False, initial=CustomerPayment.PaymentMode.CASH)
     received_by = forms.CharField(max_length=120, required=False, label="Received By")
     salesman_name = forms.CharField(max_length=120, required=False, label="Salesman")
+    payment_terms = forms.CharField(
+        max_length=100,
+        required=False,
+        label="Payment Terms",
+        widget=forms.TextInput(attrs={"placeholder": "e.g., Cash / Net 30 Days"}),
+    )
+    lpo_number = forms.CharField(
+        max_length=60,
+        required=False,
+        label="L.P.O. No.",
+        widget=forms.TextInput(attrs={"placeholder": "Purchase order no. (optional)"}),
+    )
     notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 2}))
     issue_now = forms.BooleanField(initial=True, required=False, label="Issue immediately (deduct stock & generate invoice #)")
 
@@ -38,8 +50,8 @@ class InvoiceCreateForm(forms.Form):
 class InvoiceLineForm(forms.Form):
     variant = forms.ModelChoiceField(
         queryset=ProductVariant.objects.filter(is_active=True, product__status="ACTIVE")
-        .select_related("product", "product__brand")
-        .order_by("product__name", "size")
+        .select_related("product", "product__category")
+        .order_by("product__description", "product__style_code", "sku")
     )
     quantity = forms.IntegerField(min_value=1, label="Degen Qty", widget=forms.NumberInput(attrs={"min": "1", "placeholder": "1"}))
     unit_price = forms.DecimalField(

@@ -23,24 +23,26 @@ class ProductForm(forms.ModelForm):
     class Meta:
         model = Product
         fields = [
-            "name",
+            "description",
             "style_code",
             "category",
-            "brand",
             "gender",
             "units_per_degen",
             "image",
             "status",
-            "description",
+            "notes",
         ]
         labels = {
-            "name": "Product Name",
-            "style_code": "Model No",
+            "description": "Description",
+            "style_code": "Model Number",
             "category": "Category",
             "units_per_degen": "Pairs per Carton",
+            "notes": "Notes",
         }
         widgets = {
-            "description": forms.Textarea(attrs={"rows": 2}),
+            "description": forms.TextInput(attrs={"placeholder": "e.g., Men's Formal Shoes"}),
+            "style_code": forms.TextInput(attrs={"placeholder": "e.g., HA-11"}),
+            "notes": forms.Textarea(attrs={"rows": 2}),
         }
 
     def __init__(self, *args, **kwargs):
@@ -60,8 +62,6 @@ class ProductForm(forms.ModelForm):
 class ProductCreateForm(ProductForm):
     """Combined product + optional initial wholesale carton/SKU & opening stock form."""
 
-    initial_size = forms.CharField(max_length=20, required=False, initial="Assorted", label="Pack / Size Range")
-    initial_color = forms.CharField(max_length=50, required=False, initial="Standard", label="Color")
     initial_sku = forms.CharField(max_length=64, required=False, label="SKU / Code (Optional)")
     cost_price = forms.DecimalField(
         max_digits=13,
@@ -106,15 +106,13 @@ class ProductCreateForm(ProductForm):
 
 
 class ProductVariantForm(forms.ModelForm):
-    model_no = forms.CharField(max_length=50, required=False, label="Model No")
+    model_no = forms.CharField(max_length=50, required=False, label="Model Number")
     carton_stock = forms.IntegerField(min_value=0, required=False, label="Carton")
     pairs_stock = forms.IntegerField(min_value=0, required=False, label="Pairs")
 
     class Meta:
         model = ProductVariant
         fields = [
-            "size",
-            "color",
             "sku",
             "barcode",
             "cost_price",
@@ -140,7 +138,7 @@ class ProductVariantForm(forms.ModelForm):
 
 class StockMovementForm(forms.Form):
     location = forms.ModelChoiceField(queryset=StoreLocation.objects.filter(is_active=True))
-    variant = forms.ModelChoiceField(queryset=ProductVariant.objects.select_related("product", "product__brand"))
+    variant = forms.ModelChoiceField(queryset=ProductVariant.objects.select_related("product", "product__category"))
     movement_type = forms.ChoiceField(
         choices=[
             (StockMovement.MovementType.ADJUSTMENT, "Stock Adjustment (+/-)"),
@@ -185,7 +183,7 @@ class StockTransferForm(forms.Form):
 
 
 class TransferLineForm(forms.Form):
-    variant = forms.ModelChoiceField(queryset=ProductVariant.objects.select_related("product", "product__brand"))
+    variant = forms.ModelChoiceField(queryset=ProductVariant.objects.select_related("product", "product__category"))
     quantity = forms.IntegerField(min_value=1)
 
 
@@ -199,7 +197,7 @@ class StockCountForm(forms.Form):
 
 
 class CountLineForm(forms.Form):
-    variant = forms.ModelChoiceField(queryset=ProductVariant.objects.select_related("product", "product__brand"))
+    variant = forms.ModelChoiceField(queryset=ProductVariant.objects.select_related("product", "product__category"))
     counted_quantity = forms.IntegerField(min_value=0)
 
 
@@ -208,5 +206,5 @@ CountLineFormSet = formset_factory(CountLineForm, extra=1, min_num=1, validate_m
 
 class ProductImportForm(forms.Form):
     file = forms.FileField(
-        help_text="Upload .csv or .xlsx with columns: Product Name, Model No, Category, Brand, Pairs Per Carton, Size, Color, SKU, Barcode, Cost, Wholesale, Reorder Level, Carton, Pairs"
+        help_text="Upload .csv or .xlsx with columns: Description, Model Number, Category, Pairs Per Carton, SKU, Barcode, Cost, Wholesale, Reorder Level, Carton, Pairs"
     )

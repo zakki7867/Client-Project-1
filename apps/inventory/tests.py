@@ -6,7 +6,7 @@ from django.urls import reverse
 
 from apps.audit.models import AuditLog
 from apps.core.models import StoreLocation
-from apps.inventory.models import Brand, Category, Product, ProductVariant, StockBalance, StockMovement
+from apps.inventory.models import Category, Product, ProductVariant, StockBalance, StockMovement
 from apps.inventory.services import (
     InsufficientStockError,
     get_low_stock_variants,
@@ -21,18 +21,14 @@ from apps.inventory.services import (
 @pytest.fixture
 def sample_variant(db):
     cat = Category.objects.create(name="Loafers")
-    brand = Brand.objects.create(name="Marina Classic")
     product = Product.objects.create(
-        name="Suede Penny Loafer",
+        description="Suede Penny Loafer",
         style_code="MS-LP-01",
         category=cat,
-        brand=brand,
         units_per_degen=24,
     )
     return ProductVariant.objects.create(
         product=product,
-        size="42",
-        color="Tan",
         sku="MS-LP01-42-TAN",
         barcode="890123456001",
         cost_price=Decimal("15.000"),
@@ -214,12 +210,12 @@ def test_multi_location_transfer_stock_count_and_csv_import(sample_variant, stor
 
     # CSV import creates wholesale product with configurable Units/Degen, auto-generates SKU, and posts opening stock
     csv_bytes = (
-        b"Product,Model No,Brand,Category,Units Per Degen,Gender,Size,Color,SKU,Cost,Wholesale,Reorder Level,Opening Stock\n"
-        b"Metro Slip-On,HA-88,Marina,Loafers,12,MEN,41,Black,,18.000,24.000,3,8\n"
+        b"Description,Model Number,Category,Units Per Degen,Gender,SKU,Cost,Wholesale,Reorder Level,Opening Stock\n"
+        b"Metro Slip-On,HA-88,Loafers,12,MEN,,18.000,24.000,3,8\n"
     )
     res = import_products_from_file(SimpleUploadedFile("catalog.csv", csv_bytes, content_type="text/csv"), user=storekeeper_user)
     assert res["created"] == 1
-    imported = ProductVariant.objects.get(product__name="Metro Slip-On")
+    imported = ProductVariant.objects.get(product__description="Metro Slip-On")
     assert imported.sku != ""
     assert imported.units_per_degen == 12
     assert imported.current_stock == 8
@@ -244,27 +240,25 @@ def test_carton_and_pairs_crud_edit_search_and_configurable_conversion(client, o
 
     cat_sandals = Category.objects.create(name="Wholesale Leather Sandals")
     cat_boots = Category.objects.create(name="Winter Boots")
-    brand = Brand.objects.create(name="Marina Pro")
     client.force_login(owner_user)
 
     # 1. product_create defaults units_per_degen from StoreSettings.default_pairs_per_carton
     get_create = client.get(reverse("inventory:product_create"))
     assert get_create.status_code == 200
     assert get_create.context["form"].fields["units_per_degen"].initial == 12
+    for removed_field in ("brand", "initial_size", "initial_color"):
+        assert removed_field not in get_create.context["form"].fields
 
     # 2. Creating with Carton=4 and blank Pairs computes 4 * 12 = 48 pairs without double counting
     resp_create = client.post(
         reverse("inventory:product_create"),
         {
-            "name": "Cordova Sandal",
+            "description": "Cordova Sandal",
             "style_code": "MS-901",
             "category": cat_sandals.pk,
-            "brand": brand.pk,
             "gender": Product.Gender.MEN,
             "units_per_degen": "12",
             "status": Product.Status.ACTIVE,
-            "initial_size": "40-44",
-            "initial_color": "Tan",
             "initial_sku": "MS-901-TAN",
             "cost_price": "14.000",
             "wholesale_price": "20.000",
@@ -284,15 +278,12 @@ def test_carton_and_pairs_crud_edit_search_and_configurable_conversion(client, o
     resp_create_explicit = client.post(
         reverse("inventory:product_create"),
         {
-            "name": "Desert Boot",
+            "description": "Desert Boot",
             "style_code": "MS-902",
             "category": cat_boots.pk,
-            "brand": brand.pk,
             "gender": Product.Gender.MEN,
             "units_per_degen": "18",
             "status": Product.Status.ACTIVE,
-            "initial_size": "41-45",
-            "initial_color": "Brown",
             "initial_sku": "MS-902-BRN",
             "cost_price": "19.000",
             "wholesale_price": "28.000",
@@ -306,27 +297,27 @@ def test_carton_and_pairs_crud_edit_search_and_configurable_conversion(client, o
     assert var2.carton_stock == 3
     assert var2.pairs_stock == 40
 
-    # 4. Product list table renders requested columns and filters by Product Name, Model No, and Category
+    # 4. Product list table renders requested columns and filters by Description, Model Number, and Category
     list_all = client.get(reverse("inventory:product_list"))
     assert list_all.status_code == 200
     html_all = list_all.content.decode()
-    for col in ("Product Name", "Model No", "Category", "Carton", "Pairs"):
+    for col in ("Description", "Model Number", "Category", "Carton", "Pairs"):
         assert col in html_all
+    assert "Product Name" not in html_all
 
     list_by_cat = client.get(reverse("inventory:product_list") + "?q=Wholesale Leather Sandals")
     html_cat = list_by_cat.content.decode()
     assert "Cordova Sandal" in html_cat
     assert "Desert Boot" not in html_cat
 
-    # 5. Editing Product updates Model No, Carton, and Pairs via audited StockMovement
+    # 5. Editing Product updates Description, Model Number, Carton, and Pairs via audited StockMovement
     client.force_login(storekeeper_user)
     resp_prod_edit = client.post(
         reverse("inventory:product_edit", args=[prod.pk]),
         {
-            "name": "Cordova Sandal V2",
+            "description": "Cordova Sandal V2",
             "style_code": "MS-901-R",
             "category": cat_sandals.pk,
-            "brand": brand.pk,
             "gender": Product.Gender.MEN,
             "units_per_degen": "12",
             "status": Product.Status.ACTIVE,
@@ -336,18 +327,16 @@ def test_carton_and_pairs_crud_edit_search_and_configurable_conversion(client, o
     )
     assert resp_prod_edit.status_code == 302
     prod.refresh_from_db()
-    assert prod.name == "Cordova Sandal V2"
+    assert prod.description == "Cordova Sandal V2"
     assert prod.style_code == "MS-901-R"
     assert var.carton_stock == 7
     assert var.pairs_stock == 80
 
-    # 6. Editing Variant updates Model No, Carton, and Pairs cleanly and rejects negative quantities
+    # 6. Editing Variant updates Model Number, Carton, and Pairs cleanly and rejects negative quantities
     resp_var_edit = client.post(
         reverse("inventory:variant_edit", args=[var.pk]),
         {
             "model_no": "MS-901-FINAL",
-            "size": "40-44",
-            "color": "Tan",
             "sku": "MS-901-TAN",
             "barcode": "",
             "cost_price": "14.000",
@@ -368,8 +357,6 @@ def test_carton_and_pairs_crud_edit_search_and_configurable_conversion(client, o
         reverse("inventory:variant_edit", args=[var.pk]),
         {
             "model_no": "MS-901-FINAL",
-            "size": "40-44",
-            "color": "Tan",
             "sku": "MS-901-TAN",
             "barcode": "",
             "cost_price": "14.000",
@@ -465,8 +452,6 @@ def test_inventory_variant_lifecycle_safe_redirects_and_atomic_rollback(
         reverse("inventory:variant_create", args=[prod.pk]),
         {
             "model_no": prod.style_code,
-            "size": "43",
-            "color": "Black",
             "sku": "MS-LP01-43-BLK",
             "barcode": "",
             "cost_price": "15.000",
@@ -494,17 +479,15 @@ def test_inventory_variant_lifecycle_safe_redirects_and_atomic_rollback(
 
     monkeypatch.setattr(inv_views, "set_variant_stock_levels", _boom)
 
-    orig_color = v2.color
+    orig_price = v2.wholesale_price
     resp_v_err = client.post(
         reverse("inventory:variant_edit", args=[v2.pk]),
         {
             "model_no": prod.style_code,
-            "size": "43",
-            "color": "ChangedShouldRollback",
             "sku": "MS-LP01-43-BLK",
             "barcode": "",
             "cost_price": "15.000",
-            "wholesale_price": "22.000",
+            "wholesale_price": "99.000",
             "reorder_level": "4",
             "is_active": "on",
             "carton_stock": "5",
@@ -513,7 +496,7 @@ def test_inventory_variant_lifecycle_safe_redirects_and_atomic_rollback(
     )
     assert resp_v_err.status_code == 200
     v2.refresh_from_db()
-    assert v2.color == orig_color
+    assert v2.wholesale_price == orig_price
 
     # Make prod single-variant via delete of v2 (and test safe GET redirects instead of 405)
     assert client.get(reverse("inventory:variant_create", args=[prod.pk])).status_code == 302
@@ -523,14 +506,13 @@ def test_inventory_variant_lifecycle_safe_redirects_and_atomic_rollback(
     assert client.post(reverse("inventory:variant_delete", args=[v2.pk])).status_code == 302
     assert not ProductVariant.objects.filter(pk=v2.pk).exists()
 
-    orig_name = prod.name
+    orig_desc = prod.description
     resp_p_err = client.post(
         reverse("inventory:product_edit", args=[prod.pk]),
         {
-            "name": "ChangedProdShouldRollback",
+            "description": "ChangedProdShouldRollback",
             "style_code": prod.style_code,
             "category": prod.category_id,
-            "brand": prod.brand_id,
             "gender": prod.gender,
             "units_per_degen": str(prod.units_per_degen),
             "status": prod.status,
@@ -540,7 +522,7 @@ def test_inventory_variant_lifecycle_safe_redirects_and_atomic_rollback(
     )
     assert resp_p_err.status_code == 200
     prod.refresh_from_db()
-    assert prod.name == orig_name
+    assert prod.description == orig_desc
 
     # 3. Verify key routes render cleanly in Arabic ('ar' RTL) mode too
     translation.activate("ar")
@@ -554,3 +536,23 @@ def test_inventory_variant_lifecycle_safe_redirects_and_atomic_rollback(
     # 4. Product soft delete POST archives product cleanly
     assert client.post(reverse("inventory:product_delete", args=[prod.pk])).status_code == 302
     assert not Product.objects.filter(pk=prod.pk).exists()
+
+
+@pytest.mark.django_db
+def test_arabic_and_punctuation_sku_generation_and_long_description(db):
+    cat = Category.objects.create(name="Arabic Footwear")
+    long_desc = "حذاء جلدي فاخر للمناسبات الرسمية " + ("A" * 200)
+    assert len(long_desc) <= 255
+    prod = Product.objects.create(
+        description=long_desc[:255],
+        style_code="---",
+        category=cat,
+        units_per_degen=24,
+    )
+    var = ProductVariant.objects.create(
+        product=prod,
+        cost_price=Decimal("10.000"),
+        wholesale_price=Decimal("15.000"),
+    )
+    assert var.sku == "ITEM"
+    assert prod.name == prod.description

@@ -7,7 +7,7 @@ from django.urls import reverse
 from apps.audit.models import AuditLog
 from apps.core.models import StoreLocation
 from apps.customers.models import Customer
-from apps.inventory.models import Brand, Category, Product, ProductVariant, StockMovement
+from apps.inventory.models import Category, Product, ProductVariant, StockMovement
 from apps.inventory.services import InsufficientStockError, record_stock_movement
 from apps.invoicing.models import Invoice
 from apps.invoicing.services import (
@@ -29,18 +29,14 @@ from apps.sales.services import (
 @pytest.fixture
 def billing_setup(db, store_settings, owner_user):
     cat = Category.objects.create(name="Men's Shoes")
-    brand = Brand.objects.create(name="Marina Gold")
     product = Product.objects.create(
-        name="Oxford Brogue",
+        description="Oxford Brogue",
         style_code="HA-11",
         category=cat,
-        brand=brand,
         units_per_degen=24,
     )
     variant = ProductVariant.objects.create(
         product=product,
-        size="40-44",
-        color="Black",
         sku="HA-11-BLK",
         cost_price=Decimal("20.000"),
         wholesale_price=Decimal("26.000"),
@@ -230,9 +226,11 @@ def test_sales_invoicing_role_permissions_blueprint_print_and_whatsapp(client, a
     print_resp = client.get(reverse("invoicing:invoice_print", kwargs={"pk": inv_id}))
     assert print_resp.status_code == 200
     print_html = print_resp.content.decode()
-    assert "Wholesale Footwear Trading" in print_html
+    assert "MARINA SHOES" in print_html
+    assert "مارينا شوز" in print_html
+    assert "Sales All Kinds of Shoes" in print_html
     assert "Received the above goods in good condition" in print_html
-    assert "Customer Signature" in print_html
+    assert "Signature" in print_html
     assert "Fifty-Two Kuwaiti Dinars Only" in print_html
     assert "Tax" not in print_html
 

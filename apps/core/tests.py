@@ -17,7 +17,7 @@ from apps.core.models import StoreLocation, StoreSettings
 from apps.core.utils import amount_in_words_kwd, get_client_ip, kd_fils_parts
 from apps.core.validators import validate_image_upload, validate_receipt_upload
 from apps.customers.models import Customer
-from apps.inventory.models import Brand, Category, Product, ProductVariant
+from apps.inventory.models import Category, Product, ProductVariant
 from apps.invoicing.services import create_invoice
 
 
@@ -70,8 +70,7 @@ def test_kuwait_wholesale_no_tax_kwd_3_decimals_and_words(owner_user):
                 assert field.decimal_places == 3, f"{model.__name__}.{field.name} must have decimal_places=3"
 
     cat = Category.objects.create(name="KWD Test")
-    brand = Brand.objects.create(name="KWD Brand")
-    prod = Product.objects.create(name="Men's Shoes", style_code="HA-11", category=cat, brand=brand, units_per_degen=24)
+    prod = Product.objects.create(description="Men's Shoes", style_code="HA-11", category=cat, units_per_degen=24)
     var = ProductVariant.objects.create(
         product=prod,
         size="40-44",

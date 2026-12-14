@@ -5,7 +5,7 @@
 <div class="mb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
   <div>
     <h1 class="text-2xl font-bold text-slate-900">{% trans "Wholesale Billing / POS" %}</h1>
-    <p class="text-sm text-slate-500">{% trans "Search by product name, model no. (HA-11), or SKU and bill by Degen/Carton" %}</p>
+    <p class="text-sm text-slate-500">{% trans "Search by description, model number (HA-11), or SKU and bill by Degen/Carton" %}</p>
   </div>
   <div class="flex flex-wrap items-center gap-2">
     <button type="button" onclick="posOpenCustomerModal()" class="px-3 py-2 bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 rounded-lg text-sm font-semibold">{% trans "+ New Customer" %}</button>
@@ -30,7 +30,7 @@
       type="text"
       name="q"
       autocomplete="off"
-      placeholder="{% trans 'Search model no. (HA-11), product name, SKU, barcode...' %}"
+      placeholder="{% trans 'Search description, model number (HA-11), SKU, barcode...' %}"
       autofocus
       hx-get="{% url 'sales:pos_search' %}"
       hx-target="#pos-search-results"
@@ -128,7 +128,13 @@
           <span class="text-lg font-bold text-slate-900">{{ store_settings.currency_symbol|default:"KD" }} <span id="pos-est-total">0.000</span></span>
           <span class="text-xs text-rose-700 font-semibold">{% trans "Balance Due:" %} {{ store_settings.currency_symbol|default:"KD" }} <span id="pos-balance-due">0.000</span></span>
         </div>
-        <div class="sm:col-span-3">
+        <div>
+          <input type="text" name="payment_terms" placeholder="{% trans 'Payment Terms (optional)' %}" />
+        </div>
+        <div>
+          <input type="text" name="lpo_number" placeholder="{% trans 'L.P.O. No. (optional)' %}" />
+        </div>
+        <div>
           <input type="text" name="payment_reference" placeholder="{% trans 'KNET / Cheque / Bank Reference (optional)' %}" />
         </div>
       </div>

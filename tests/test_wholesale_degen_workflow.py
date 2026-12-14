@@ -9,7 +9,7 @@ from django.utils import timezone
 from apps.audit.models import AuditLog
 from apps.core.utils import amount_in_words_kwd, kd_fils_parts
 from apps.customers.models import Customer
-from apps.inventory.models import Brand, Category, Product, ProductVariant, StockMovement
+from apps.inventory.models import Category, Product, ProductVariant, StockMovement
 from apps.inventory.services import InsufficientStockError, record_stock_movement
 from apps.invoicing.models import Invoice
 from apps.invoicing.services import cancel_invoice, create_invoice, render_invoice_pdf_bytes
@@ -22,22 +22,18 @@ from apps.reports.views import REPORT_CARDS
 @pytest.mark.django_db
 def test_one_step_product_create_degen_math_and_stock_movements(client, owner_user):
     cat = Category.objects.create(name="Men's Footwear")
-    brand = Brand.objects.create(name="Marina Wholesale")
     client.force_login(owner_user)
 
     # Create HA-11 with 24 pairs/degen and 50 Degen opening stock in one step
     resp = client.post(
         reverse("inventory:product_create"),
         {
-            "name": "Men's Formal Shoes",
+            "description": "Men's Formal Shoes",
             "style_code": "HA-11",
             "category": cat.pk,
-            "brand": brand.pk,
             "gender": Product.Gender.MEN,
             "units_per_degen": "24",
             "status": Product.Status.ACTIVE,
-            "initial_size": "40-45",
-            "initial_color": "Black",
             "initial_sku": "HA-11-BLK",
             "cost_price": "20.000",
             "wholesale_price": "26.000",
@@ -54,16 +50,13 @@ def test_one_step_product_create_degen_math_and_stock_movements(client, owner_us
 
     # Configurable pairs/degen (12 pairs/degen)
     prod12 = Product.objects.create(
-        name="Boys Loafers",
+        description="Boys Loafers",
         style_code="HA-12",
         category=cat,
-        brand=brand,
         units_per_degen=12,
     )
     var12 = ProductVariant.objects.create(
         product=prod12,
-        size="30-35",
-        color="Brown",
         sku="HA-12-BRN",
         cost_price=Decimal("12.000"),
         wholesale_price=Decimal("18.000"),
@@ -120,7 +113,6 @@ def test_one_step_product_create_degen_math_and_stock_movements(client, owner_us
 @pytest.mark.django_db
 def test_exact_268_kwd_wholesale_billing_words_print_pdf_and_signature(client, owner_user):
     cat = Category.objects.create(name="Wholesale Sandals")
-    brand = Brand.objects.create(name="Marina")
     models_spec = [
         ("HA-11", Decimal("26.000"), 2),  # 52.000
         ("HA-02", Decimal("27.000"), 2),  # 54.000
@@ -130,21 +122,23 @@ def test_exact_268_kwd_wholesale_billing_words_print_pdf_and_signature(client, o
     ]
     variants = []
     for code, price, qty in models_spec:
-        prod = Product.objects.create(name=f"Model {code}", style_code=code, category=cat, brand=brand, units_per_degen=24)
+        prod = Product.objects.create(description=f"Model {code}", style_code=code, category=cat, units_per_degen=24)
         var = ProductVariant.objects.create(
-            product=prod, size="Assorted", color="Black", sku=f"{code}-BLK",
+            product=prod, sku=f"{code}-BLK",
             cost_price=Decimal("20.000"), wholesale_price=price, reorder_level=5,
         )
         record_stock_movement(variant=var, movement_type=StockMovement.MovementType.OPENING_STOCK, quantity=20, user=owner_user)
         variants.append((var, qty, price))
 
-    cust = Customer.objects.create(name="Mubarakiya Shoes", phone="+96550001111")
+    cust = Customer.objects.create(customer_code="C-101", name="Mubarakiya Shoes", phone="+96550001111")
     inv = create_invoice(
         customer=cust,
         invoice_type=Invoice.InvoiceType.CREDIT,
         items_data=[{"variant": v, "quantity": q, "unit_price": p} for v, q, p in variants],
         received_by="Ahmed Ali",
         salesman_name="Tariq",
+        payment_terms="Net 30 Days",
+        lpo_number="LPO-268",
         user=owner_user,
         issue_now=True,
     )
@@ -168,14 +162,23 @@ def test_exact_268_kwd_wholesale_billing_words_print_pdf_and_signature(client, o
     html = resp_print.content.decode()
     for expected in (
         "MARINA SHOES",
+        "مارينا شوز",
         "CREDIT INVOICE",
         "HA-11",
+        "C-101",
+        "Net 30 Days",
+        "LPO-268",
         "K.D.",
         "Fils",
+        "Total Amount",
+        "Total Item Disc.",
+        "Invoice Disc.",
+        "Net.",
         "Two Hundred and Sixty-Eight Kuwaiti Dinars Only",
-        "Received the above goods in good condition and I agree to pay the amount at the time of request.",
-        "Customer Signature",
-        "Salesman Signature",
+        "GOODS ONCE SOLD WILL NOT BE TAKEN BACK OR EXCHANGED.",
+        "البضاعة المباعة لا ترد ولا تستبدل",
+        "Signature",
+        "Receiver Name",
     ):
         assert expected in html
 
@@ -201,10 +204,9 @@ def test_exact_268_kwd_wholesale_billing_words_print_pdf_and_signature(client, o
 @pytest.mark.django_db
 def test_cash_vs_credit_invoice_quick_add_draft_edit_cancel_and_reports(client, owner_user, billing_user):
     cat = Category.objects.create(name="Wholesale Casual")
-    brand = Brand.objects.create(name="Marina")
-    prod = Product.objects.create(name="Casual Slip-On", style_code="HA-99", category=cat, brand=brand, units_per_degen=24)
+    prod = Product.objects.create(description="Casual Slip-On", style_code="HA-99", category=cat, units_per_degen=24)
     var = ProductVariant.objects.create(
-        product=prod, size="40-44", color="Navy", sku="HA-99-NVY",
+        product=prod, sku="HA-99-NVY",
         cost_price=Decimal("15.000"), wholesale_price=Decimal("25.000"),
     )
     record_stock_movement(variant=var, movement_type=StockMovement.MovementType.OPENING_STOCK, quantity=30, user=owner_user)
@@ -336,10 +338,9 @@ def test_qa_privacy_audit_and_invoice_math_regressions(
 ):
     """Regression coverage for dashboard context privacy, login/logout audits, and unknown report scoping."""
     cat = Category.objects.create(name="Regression Boots")
-    brand = Brand.objects.create(name="Marina QA")
-    prod = Product.objects.create(name="Reg Shoe", style_code="REG-01", category=cat, brand=brand, units_per_degen=24)
+    prod = Product.objects.create(description="Reg Shoe", style_code="REG-01", category=cat, units_per_degen=24)
     var = ProductVariant.objects.create(
-        product=prod, size="42", color="Black", sku="REG-01-BLK",
+        product=prod, sku="REG-01-BLK",
         cost_price=Decimal("400.000"), wholesale_price=Decimal("600.000"),
     )
     record_stock_movement(variant=var, movement_type=StockMovement.MovementType.OPENING_STOCK, quantity=20, user=owner_user)
@@ -396,12 +397,9 @@ def test_qa_privacy_audit_and_invoice_math_regressions(
 @pytest.mark.django_db
 def test_direct_bill_printing_a4_thermal_pos_and_invoice_create(client, owner_user, billing_user):
     cat = Category.objects.create(name="Wholesale Boots")
-    brand = Brand.objects.create(name="Marina")
-    prod = Product.objects.create(name="Desert Boot", style_code="DB-77", category=cat, brand=brand, units_per_degen=18)
+    prod = Product.objects.create(description="Desert Boot", style_code="DB-77", category=cat, units_per_degen=18)
     var = ProductVariant.objects.create(
         product=prod,
-        size="40-44",
-        color="Sand",
         sku="DB-77-SND",
         cost_price=Decimal("16.000"),
         wholesale_price=Decimal("24.000"),
@@ -522,3 +520,123 @@ def test_direct_bill_printing_a4_thermal_pos_and_invoice_create(client, owner_us
     assert "/print/" in pos_print.url
     assert "format=a4" in pos_print.url
     assert "autoprint=1" in pos_print.url
+
+
+@pytest.mark.django_db
+def test_bilingual_invoice_discounts_rtl_and_multipage_print_rules(client, owner_user):
+    from django.utils import translation
+
+    cat = Category.objects.create(name="Formal")
+    prod = Product.objects.create(description="حذاء جلدي كلاسيكي", style_code="AR-55", category=cat, units_per_degen=24)
+    var = ProductVariant.objects.create(
+        product=prod, sku="AR-55-01", cost_price=Decimal("15.000"), wholesale_price=Decimal("25.000"),
+    )
+    record_stock_movement(variant=var, movement_type=StockMovement.MovementType.OPENING_STOCK, quantity=50, user=owner_user)
+    cust = Customer.objects.create(customer_code="CUST-88", name="شركة المارينا", phone="99768427", address="الكويت")
+
+    inv = create_invoice(
+        customer=cust,
+        invoice_type=Invoice.InvoiceType.CREDIT,
+        invoice_discount=Decimal("5.000"),
+        payment_terms="Net 15 Days",
+        lpo_number="PO-991",
+        items_data=[{"variant": var, "quantity": 4, "discount_percent": Decimal("10.00")}],
+        user=owner_user,
+    )
+    # 4 * 25.000 = 100.000 gross; item disc 10% = 10.000; invoice disc = 5.000 => net = 85.000
+    assert inv.subtotal == Decimal("100.000")
+    assert inv.total_item_discount == Decimal("10.000")
+    assert inv.invoice_discount == Decimal("5.000")
+    assert inv.grand_total == Decimal("85.000")
+
+    client.force_login(owner_user)
+    translation.activate("ar")
+    try:
+        resp = client.get(reverse("invoicing:invoice_print", args=[inv.pk]))
+        assert resp.status_code == 200
+        html = resp.content.decode()
+        assert 'dir="rtl"' in html
+        assert "table.items thead" in html
+        assert "display: table-header-group" in html
+        assert "CUST-88" in html
+        assert "PO-991" in html
+        assert "Net 15 Days" in html
+        assert "حذاء جلدي كلاسيكي" in html
+        assert "100" in html and "10" in html and "85" in html
+    finally:
+        translation.deactivate()
+
+
+@pytest.mark.django_db
+def test_long_invoice_pagination_long_description_and_draft_edit_metadata(client, owner_user):
+    cat = Category.objects.create(name="Bulk Lot")
+    long_desc = "Classic Wholesale Leather Shoe - " + ("X" * 210)
+    prod = Product.objects.create(description=long_desc[:255], style_code="BLK-900", category=cat, units_per_degen=24)
+    variants = []
+    for idx in range(1, 36):
+        v = ProductVariant.objects.create(
+            product=prod,
+            sku=f"BLK-900-{idx:02d}",
+            cost_price=Decimal("10.000"),
+            wholesale_price=Decimal("15.000"),
+        )
+        record_stock_movement(
+            variant=v,
+            movement_type=StockMovement.MovementType.OPENING_STOCK,
+            quantity=10,
+            user=owner_user,
+        )
+        variants.append(v)
+
+    cust = Customer.objects.create(customer_code="C-LONG", name="Long Invoice Trader", phone="+96599881122")
+    draft = create_invoice(
+        customer=cust,
+        invoice_type=Invoice.InvoiceType.CREDIT,
+        payment_terms="Net 30 Days",
+        lpo_number="LPO-INIT",
+        received_by="Receiver One",
+        salesman_name="Salesman One",
+        items_data=[{"variant": v, "quantity": 1, "discount_percent": Decimal("5.00")} for v in variants],
+        issue_now=False,
+        user=owner_user,
+    )
+    assert len(draft.items.first().description) == 243
+
+    client.force_login(owner_user)
+    resp_edit = client.post(
+        reverse("invoicing:invoice_edit", args=[draft.pk]),
+        {
+            "customer": cust.pk,
+            "location": draft.location_id,
+            "invoice_type": "CREDIT",
+            "invoice_date": timezone.localdate().isoformat(),
+            "payment_terms": "Net 45 Days",
+            "lpo_number": "LPO-UPDATED",
+            "received_by": "Receiver Two",
+            "salesman_name": "Salesman Two",
+            "issue_now": "on",
+            "items-TOTAL_FORMS": str(len(variants)),
+            "items-INITIAL_FORMS": "0",
+            "items-MIN_NUM_FORMS": "1",
+            "items-MAX_NUM_FORMS": "1000",
+            **{f"items-{i}-variant": v.pk for i, v in enumerate(variants)},
+            **{f"items-{i}-quantity": "1" for i in range(len(variants))},
+            **{f"items-{i}-unit_price": "" for i in range(len(variants))},
+            **{f"items-{i}-discount_percent": "5.00" for i in range(len(variants))},
+        },
+    )
+    assert resp_edit.status_code == 302
+    draft.refresh_from_db()
+    assert draft.status == Invoice.Status.ISSUED
+    assert draft.payment_terms == "Net 45 Days"
+    assert draft.lpo_number == "LPO-UPDATED"
+    assert draft.received_by == "Receiver Two"
+    assert draft.salesman_name == "Salesman Two"
+
+    print_resp = client.get(reverse("invoicing:invoice_print", args=[draft.pk]))
+    assert print_resp.status_code == 200
+    html = print_resp.content.decode()
+    assert "35" in html
+    assert "Net 45 Days" in html
+    assert "LPO-UPDATED" in html
+    assert "no-print" in html

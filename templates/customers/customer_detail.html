@@ -4,7 +4,7 @@
 {% block content %}
 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
   <div>
-    <h1 class="text-2xl font-bold text-slate-900">{{ customer.name }}</h1>
+    <h1 class="text-2xl font-bold text-slate-900">{{ customer.name }}{% if customer.customer_code %} <span class="text-sm font-mono font-semibold text-slate-500">({{ customer.customer_code }})</span>{% endif %}</h1>
     <p class="text-sm text-slate-500">{% trans "Tel:" %} {{ customer.phone }}{% if customer.address %} &middot; {{ customer.address }}{% endif %}{% if customer.city %} ({{ customer.city }}){% endif %} &middot; {% trans "Region:" %} {{ customer.state_code }}</p>
     {% if customer.notes %}<p class="text-xs text-slate-500 mt-1">{% trans "Notes:" %} {{ customer.notes }}</p>{% endif %}
   </div>

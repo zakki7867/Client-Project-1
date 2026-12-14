@@ -43,7 +43,7 @@ class BrandViewSet(InventoryPermissionMixin, viewsets.ModelViewSet):
 
 
 class ProductViewSet(InventoryPermissionMixin, viewsets.ModelViewSet):
-    queryset = Product.objects.select_related("category", "brand").prefetch_related("variants").order_by("name")
+    queryset = Product.objects.select_related("category").prefetch_related("variants").order_by("description")
     serializer_class = ProductSerializer
 
     def perform_destroy(self, instance):
@@ -55,7 +55,7 @@ class ProductVariantViewSet(InventoryPermissionMixin, viewsets.ModelViewSet):
         ProductVariant.objects.select_related("product")
         .prefetch_related("location_balances__location")
         .with_stock()
-        .order_by("product__name", "size", "color")
+        .order_by("product__description", "sku")
     )
     serializer_class = ProductVariantSerializer
 

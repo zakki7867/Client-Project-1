@@ -5,7 +5,7 @@ from django.db import OperationalError
 
 from apps.core.models import StoreLocation, StoreSettings
 from apps.customers.models import Customer
-from apps.inventory.models import Brand, Category, Product, ProductVariant, StockBalance, StockMovement
+from apps.inventory.models import Category, Product, ProductVariant, StockBalance, StockMovement
 from apps.inventory.services import (
     InsufficientStockError,
     record_stock_count,
@@ -30,8 +30,7 @@ def stock_world(db, owner_user):
     loc_main = StoreLocation.get_default()
     loc_wh = StoreLocation.objects.create(code="WH-CONC", name="Shuwaikh Godown", state_code="KW")
     cat = Category.objects.create(name="Safety Shoes")
-    brand = Brand.objects.create(name="Marina Pro")
-    prod = Product.objects.create(name="Marina Boot", category=cat, brand=brand)
+    prod = Product.objects.create(description="Marina Boot", category=cat)
     var = ProductVariant.objects.create(
         product=prod,
         size="42",
