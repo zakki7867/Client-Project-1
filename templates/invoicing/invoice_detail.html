@@ -16,13 +16,13 @@
     </p>
   </div>
   <div class="flex flex-wrap items-center gap-2">
-    <select id="detail-print-format" class="px-2.5 py-2 border border-slate-300 rounded-lg text-sm bg-white text-slate-800" aria-label="{% trans 'Paper Format' %}">
+    <select id="detail-print-format" class="px-2.5 py-2 border border-slate-300 rounded-lg text-sm bg-white text-slate-800" style="width: auto;" aria-label="{% trans 'Paper Format' %}">
       <option value="a4">{% trans "A4 Standard" %}</option>
       <option value="80mm">{% trans "80mm Thermal" %}</option>
     </select>
-    <button type="button" onclick="printBillDirect()" class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-sm font-semibold">{% trans "Print Bill" %}</button>
-    <a id="detail-print-preview-link" href="{% url 'invoicing:invoice_print' invoice.pk %}" target="_blank" class="px-3.5 py-2 bg-slate-800 text-white rounded-lg text-sm font-semibold">{% trans "Print Invoice" %}</a>
-    <a href="{% url 'invoicing:invoice_pdf' invoice.pk %}" class="px-3.5 py-2 bg-indigo-600 text-white rounded-lg text-sm font-semibold">{% trans "Download PDF" %}</a>
+    <button type="button" onclick="printBillDirect()" class="px-3.5 py-2 bg-[#0b2b8c] hover:bg-[#082068] text-white rounded-lg text-sm font-semibold">{% trans "Print Bill" %}</button>
+    <a id="detail-print-preview-link" href="{% url 'invoicing:invoice_print' invoice.pk %}" target="_blank" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-sm font-semibold">{% trans "Print View" %}</a>
+    <a href="{% url 'invoicing:invoice_pdf' invoice.pk %}" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-semibold">{% trans "PDF" %}</a>
     {% if invoice.status == 'DRAFT' %}
     <a href="{% url 'invoicing:invoice_edit' invoice.pk %}" class="px-3.5 py-2 bg-amber-500 text-white rounded-lg text-sm font-semibold">{% trans "Edit Draft" %}</a>
     <form method="post" action="{% url 'invoicing:invoice_issue' invoice.pk %}">
@@ -65,7 +65,7 @@
       {% for it in invoice.items.all %}
       <tr>
         <td class="px-4 py-3 text-slate-500">{{ forloop.counter }}</td>
-        <td class="px-4 py-3">{{ it.description|default:it.variant.product.description }}<div class="text-xs font-mono text-slate-400">{{ it.variant.sku }}</div></td>
+        <td class="px-4 py-3">{{ it.description|default:it.variant.product.description }}<div class="text-xs text-slate-400"><span class="font-mono">{{ it.variant.sku }}</span>{% if it.variant.product.category %} &middot; {{ it.variant.product.category.name }}{% endif %}</div></td>
         <td class="px-4 py-3 font-mono font-semibold">{{ it.model_no|default:it.variant.product.style_code|default:"—" }}</td>
         <td class="px-4 py-3 text-right">{{ it.pair_quantity }}</td>
         <td class="px-4 py-3 text-right font-semibold">{{ it.quantity }}</td>
@@ -209,7 +209,7 @@
   };
 })();
 </script>
-<div class="hidden print:block print-only">
+<div class="print-only">
   {% include "invoicing/partials/printable_bill.html" %}
 </div>
 <script>
@@ -224,12 +224,19 @@ function printBillDirect() {
 (function() {
   const sel = document.getElementById("detail-print-format");
   const preview = document.getElementById("detail-print-preview-link");
-  if (sel && preview) {
-    const base = "{% url 'invoicing:invoice_print' invoice.pk %}";
-    sel.addEventListener("change", function() {
-      preview.href = base + "?format=" + encodeURIComponent(sel.value);
-    });
-  }
+  if (!sel || !preview) return;
+  const base = "{% url 'invoicing:invoice_print' invoice.pk %}";
+  try {
+    const saved = localStorage.getItem("ms_print_format");
+    if (saved === "80mm" || saved === "a4") sel.value = saved;
+  } catch (e) {}
+  const sync = () => {
+    preview.href = base + "?format=" + encodeURIComponent(sel.value);
+    try { localStorage.setItem("ms_print_format", sel.value); } catch (e) {}
+    if (typeof window.applyBillPrintFormat === "function") window.applyBillPrintFormat(sel.value);
+  };
+  sync();
+  sel.addEventListener("change", sync);
 })();
 </script>
 {% endblock %}

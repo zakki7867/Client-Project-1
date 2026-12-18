@@ -550,7 +550,7 @@ def test_bilingual_invoice_discounts_rtl_and_multipage_print_rules(client, owner
     assert inv.grand_total == Decimal("85.000")
 
     client.force_login(owner_user)
-    translation.activate("ar")
+    client.post(reverse("set_language"), {"language": "ar", "next": reverse("invoicing:invoice_print", args=[inv.pk])})
     try:
         resp = client.get(reverse("invoicing:invoice_print", args=[inv.pk]))
         assert resp.status_code == 200
@@ -564,6 +564,7 @@ def test_bilingual_invoice_discounts_rtl_and_multipage_print_rules(client, owner
         assert "حذاء جلدي كلاسيكي" in html
         assert "100" in html and "10" in html and "85" in html
     finally:
+        client.post(reverse("set_language"), {"language": "en", "next": reverse("invoicing:invoice_print", args=[inv.pk])})
         translation.deactivate()
 
 

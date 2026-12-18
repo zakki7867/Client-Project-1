@@ -69,14 +69,27 @@
 
     <div class="flex flex-wrap items-center gap-3">
       <button type="submit" class="px-5 py-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-sm font-semibold">{% if editing_invoice %}{% trans "Save Changes" %}{% else %}{% trans "Save Invoice" %}{% endif %}</button>
-      <select name="print_format" class="px-3 py-2.5 border border-slate-300 rounded-lg text-sm bg-white text-slate-800" aria-label="{% trans 'Print Paper Format' %}">
+      <select id="inv-print-format" name="print_format" class="px-3 py-2.5 border border-slate-300 rounded-lg text-sm bg-white text-slate-800" style="width: auto;" aria-label="{% trans 'Print Paper Format' %}">
         <option value="a4">{% trans "A4 Standard" %}</option>
         <option value="80mm">{% trans "80mm Thermal" %}</option>
       </select>
-      <button type="submit" name="print_after_save" value="1" class="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-sm font-semibold">{% trans "Save & Print Bill" %}</button>
+      <button type="submit" name="print_after_save" value="1" class="px-5 py-2.5 bg-[#0b2b8c] hover:bg-[#082068] text-white rounded-lg text-sm font-semibold">{% trans "Save & Print Bill" %}</button>
       <a href="{% url 'invoicing:invoice_list' %}" class="px-5 py-2.5 bg-slate-100 text-slate-700 rounded-lg text-sm font-semibold">{% trans "Cancel" %}</a>
     </div>
   </form>
 </div>
 <script src="{% static 'js/line_items.js' %}"></script>
+<script>
+  (function() {
+    const sel = document.getElementById("inv-print-format");
+    if (!sel) return;
+    try {
+      const saved = localStorage.getItem("ms_print_format");
+      if (saved === "80mm" || saved === "a4") sel.value = saved;
+    } catch (e) {}
+    sel.addEventListener("change", () => {
+      try { localStorage.setItem("ms_print_format", sel.value); } catch (e) {}
+    });
+  })();
+</script>
 {% endblock %}

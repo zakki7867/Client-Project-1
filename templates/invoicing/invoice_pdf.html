@@ -1,60 +1,149 @@
 {% load i18n %}
 {% get_current_language as LANGUAGE_CODE %}
-{% get_current_language_bidi as BILL_BIDI %}
+{% get_current_language_bidi as LANGUAGE_BIDI %}
 <!DOCTYPE html>
-<html lang="{{ LANGUAGE_CODE|default:'en' }}" dir="{% if BILL_BIDI %}rtl{% else %}ltr{% endif %}">
+<html lang="{{ LANGUAGE_CODE|default:'en' }}" dir="{% if LANGUAGE_BIDI %}rtl{% else %}ltr{% endif %}">
 <head>
   <meta charset="UTF-8" />
   <style>
     @page { size: A4; margin: 10mm; }
     * { box-sizing: border-box; }
-    body { font-family: "Tahoma", "Arial", "Geeza Pro", "Noto Sans Arabic", sans-serif; font-size: 11px; color: #0f172a; margin: 0; }
+    body {
+      font-family: "Tahoma", "Arial", "Geeza Pro", "Noto Sans Arabic", sans-serif;
+      font-size: 11px;
+      color: #0b2b8c;
+      margin: 0;
+      background: #fff;
+      direction: ltr;
+    }
     .ar-text { direction: rtl; unicode-bidi: isolate; }
     .ltr-num { direction: ltr; unicode-bidi: isolate; }
-    .sheet { border: 2px solid #133e87; border-radius: 6px; padding: 12px 14px; }
-    .header-table { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
+    .sheet { direction: ltr; color: #0b2b8c; }
+    .header-table { width: 100%; border-collapse: collapse; margin-bottom: 5px; }
     .header-table td { vertical-align: middle; }
-    .double-rule { border-top: 3px solid #133e87; border-bottom: 1px solid #133e87; height: 4px; margin-bottom: 8px; }
+    .double-rule { border-top: 2.5px solid #0b2b8c; border-bottom: 1.5px solid #0b2b8c; height: 4px; margin-bottom: 8px; }
     .title-table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
-    .pill-box { display: inline-block; border: 1.5px solid #133e87; border-radius: 6px; padding: 3px 10px; background: #f8fbff; font-weight: 800; }
-    .cust-box { border: 1.5px solid #133e87; border-radius: 6px; padding: 5px 8px; margin-bottom: 6px; }
+    .pill-box {
+      display: inline-block;
+      border: 1.6px solid #0b2b8c;
+      border-radius: 8px;
+      padding: 3px 12px;
+      min-width: 115px;
+      text-align: center;
+      background: #fff;
+      color: #0f172a;
+      font-weight: 800;
+    }
+    .cust-box {
+      border: 1.6px solid #0b2b8c;
+      border-radius: 8px;
+      padding: 5px 9px;
+      margin-bottom: 6px;
+      background: #fff;
+    }
     .bi-table { width: 100%; border-collapse: collapse; }
     .bi-table td { padding: 2px 0; overflow-wrap: anywhere; word-break: break-word; }
-    .meta-table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
-    .meta-table th, .meta-table td { border: 1px solid #133e87; padding: 3px 6px; font-size: 10px; overflow-wrap: anywhere; word-break: break-word; }
-    .meta-table th { background: #eef4ff; color: #0c2d6b; }
-    table.items { width: 100%; border-collapse: collapse; margin-top: 4px; }
+    .meta-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 7px;
+      border: 1.6px solid #0b2b8c;
+    }
+    .meta-table th, .meta-table td {
+      border-right: 1.4px solid #0b2b8c;
+      padding: 3px 6px;
+      font-size: 9.5px;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .meta-table th:last-child, .meta-table td:last-child { border-right: 0; }
+    .meta-table th { color: #0b2b8c; background: #fff; font-weight: 800; text-align: left; }
+    .meta-table td { color: #0f172a; font-weight: 700; text-align: center; padding-bottom: 4px; }
+    table.items {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      border: 1.6px solid #0b2b8c;
+    }
     table.items thead { display: table-header-group; }
-    table.items th, table.items td { border: 1px solid #133e87; padding: 4px 5px; overflow-wrap: anywhere; word-break: break-word; }
-    table.items thead th { background: #eef4ff; color: #0c2d6b; font-size: 9.5px; text-align: center; }
-    table.items thead th.left { text-align: start; }
-    table.items tr { break-inside: avoid; page-break-inside: avoid; }
-    .num { text-align: end; direction: ltr; unicode-bidi: isolate; }
+    table.items th, table.items td {
+      border-right: 1.3px solid #0b2b8c;
+      padding: 4px 5px;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    table.items th:last-child, table.items td:last-child { border-right: 0; }
+    table.items thead th {
+      background: #fff;
+      color: #0b2b8c;
+      font-size: 9.5px;
+      font-weight: 800;
+      text-align: center;
+      border-bottom: 1.4px solid #0b2b8c;
+    }
+    table.items tbody td {
+      color: #0f172a;
+      font-size: 10px;
+      font-weight: 600;
+      vertical-align: top;
+    }
+    table.items tbody tr.item-row td { border-bottom: 0.8px dashed #d6dff2; }
+    table.items tbody tr { break-inside: avoid; page-break-inside: avoid; }
+    table.items tbody tr.tot-row td {
+      border-top: 1.4px solid #0b2b8c;
+      padding: 4px 7px;
+      font-size: 10.5px;
+      color: #0b2b8c;
+      background: #fff;
+      vertical-align: middle;
+    }
+    table.items tbody tr.tot-row.tot-net td {
+      font-weight: 900;
+      font-size: 11.5px;
+    }
+    .num { text-align: right; direction: ltr; unicode-bidi: isolate; }
     .center { text-align: center; direction: ltr; unicode-bidi: isolate; }
-    table.totals { width: 100%; border-collapse: collapse; margin-top: 5px; break-inside: avoid; }
-    table.totals th, table.totals td { border: 1px solid #133e87; padding: 4px 8px; font-size: 10.5px; }
-    table.totals tr.grand th, table.totals tr.grand td { background: #eef4ff; font-weight: 800; color: #0c2d6b; font-size: 11.5px; }
-    .words-box { margin-top: 6px; border: 1px solid #133e87; padding: 6px 8px; background: #f8fbff; break-inside: avoid; }
-    .ack-box { margin-top: 8px; break-inside: avoid; }
-    .sig-table { width: 100%; border-collapse: collapse; margin-top: 6px; }
-    .sig-table td { padding: 12px 6px 2px; border-bottom: 1px dotted #133e87; font-size: 9.5px; }
-    .addr-pill { margin-top: 8px; border: 1px solid #133e87; border-radius: 10px; padding: 4px 8px; text-align: center; font-size: 9.5px; font-weight: 700; color: #0c2d6b; break-inside: avoid; }
+    .words-strip {
+      margin-top: 5px;
+      padding: 3px 4px;
+      border-bottom: 1px dashed #93a8dc;
+      font-size: 9.5px;
+      color: #334155;
+      break-inside: avoid;
+    }
+    .ack-box { margin-top: 9px; break-inside: avoid; }
+    .ack-table { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
+    .ack-table td { vertical-align: bottom; padding: 0 5px; font-size: 9.5px; }
+    .sig-line { border-bottom: 1px dotted #0b2b8c; height: 18px; color: #0f172a; font-weight: 700; text-align: center; }
+    .bottom-sig { width: 100%; border-collapse: collapse; margin-top: 6px; }
+    .bottom-sig td { padding: 4px 6px 2px; font-size: 10px; }
+    .addr-pill {
+      margin-top: 8px;
+      border: 1.6px solid #0b2b8c;
+      border-radius: 14px;
+      padding: 5px 10px;
+      text-align: center;
+      font-size: 10px;
+      font-weight: 800;
+      color: #0b2b8c;
+      break-inside: avoid;
+    }
   </style>
 </head>
 <body>
   <div class="sheet">
     <table class="header-table">
       <tr>
-        <td style="width: 26%; font-size: 16px; font-weight: 800; color: #133e87;">{{ store_settings.store_name|default:"MARINA SHOES" }}</td>
+        <td style="width: 26%; font-size: 19px; font-weight: 900; color: #0b2b8c; letter-spacing: 0.02em;">{{ store_settings.store_name|default:"MARINA SHOES" }}</td>
         <td style="width: 48%; text-align: center;">
-          {% if store_settings.store_name_ar %}<div class="ar-text" style="font-size: 19px; font-weight: 800; color: #0c2d6b;">{{ store_settings.store_name_ar }}</div>{% endif %}
-          <div style="font-size: 15px; font-weight: 800; color: #133e87;">{{ store_settings.store_name|default:"MARINA SHOES" }}</div>
-          {% if store_settings.tagline_ar %}<div class="ar-text" style="font-size: 10.5px; font-weight: 700; color: #0c2d6b;">{{ store_settings.tagline_ar }}</div>{% endif %}
-          {% if store_settings.tagline %}<div style="font-size: 9.5px; font-weight: 700; color: #133e87;">{{ store_settings.tagline }}</div>{% endif %}
+          {% if store_settings.store_name_ar %}<div class="ar-text" style="font-size: 22px; font-weight: 800; color: #0b2b8c;">{{ store_settings.store_name_ar }}</div>{% endif %}
+          <div style="font-family: Georgia, 'Times New Roman', serif; font-size: 16px; font-weight: 700; color: #0b2b8c; letter-spacing: 0.05em;">{{ store_settings.store_name|default:"MARINA SHOES" }}</div>
+          {% if store_settings.tagline_ar %}<div class="ar-text" style="font-size: 10.5px; font-weight: 700; color: #0b2b8c;">{{ store_settings.tagline_ar }}</div>{% endif %}
+          {% if store_settings.tagline %}<div style="font-size: 9.5px; font-weight: 700; color: #0b2b8c;">{{ store_settings.tagline }}</div>{% endif %}
         </td>
-        <td style="width: 26%; text-align: end; font-size: 12px; font-weight: 800; color: #133e87;">
-          {% if store_settings.phone %}<div class="ltr-num">{{ store_settings.phone }}</div>{% endif %}
-          {% if store_settings.secondary_phone %}<div class="ltr-num">{{ store_settings.secondary_phone }}</div>{% endif %}
+        <td style="width: 26%; text-align: right; font-size: 14px; font-weight: 800; color: #0b2b8c; line-height: 1.45;">
+          {% if store_settings.phone %}<div class="ltr-num">&#9742; {{ store_settings.phone }}</div>{% endif %}
+          {% if store_settings.secondary_phone %}<div class="ltr-num">&#9742; {{ store_settings.secondary_phone }}</div>{% endif %}
         </td>
       </tr>
     </table>
@@ -62,207 +151,209 @@
 
     <table class="title-table">
       <tr>
-        <td style="width: 34%;"><strong>INVOICE NO.</strong> <span class="pill-box ltr-num">{{ invoice }}</span></td>
-        <td style="width: 32%; text-align: center;">
-          <div style="font-size: 14px; font-weight: 800; color: #0c2d6b;">INVOICE</div>
-          <span class="pill-box" style="font-size: 9.5px; background: #eef4ff;">{% if invoice.invoice_type == 'CASH' %}CASH INVOICE{% else %}CREDIT INVOICE{% endif %}</span>
+        <td style="width: 35%;"><strong style="color: #0b2b8c;">INVOICE NO.</strong> <span class="pill-box ltr-num">{{ invoice }}</span></td>
+        <td style="width: 30%; text-align: center;">
+          <div style="font-size: 15px; font-weight: 900; color: #0b2b8c; letter-spacing: 0.08em;">INVOICE</div>
+          <span class="pill-box" style="font-size: 9.5px; min-width: 120px;">{% if invoice.invoice_type == 'CASH' %}CASH INVOICE · <span class="ar-text">نقداً</span>{% else %}CREDIT INVOICE · <span class="ar-text">آجل</span>{% endif %}</span>
         </td>
-        <td style="width: 34%; text-align: end;"><strong>DATE :</strong> <span class="pill-box ltr-num">{{ invoice.invoice_date|date:"Y-m-d" }}</span></td>
+        <td style="width: 35%; text-align: right;"><strong style="color: #0b2b8c;">DATE :</strong> <span class="pill-box ltr-num">{{ invoice.invoice_date|date:"Y-m-d" }}</span></td>
       </tr>
     </table>
 
     <div class="cust-box">
-      <table class="bi-table" style="border-bottom: 1px solid #bfdbfe; margin-bottom: 3px;">
+      <table class="bi-table" style="border-bottom: 1px solid #93a8dc; margin-bottom: 3px;">
         <tr>
-          <td style="width: 15%; font-weight: 800; color: #0c2d6b;">Customer :</td>
-          <td style="width: 65%; font-weight: 700;">{{ invoice.customer.name }}</td>
-          <td class="ar-text" style="width: 20%; text-align: end; font-weight: 800; color: #0c2d6b;">السيد / السادة :</td>
+          <td style="width: 14%; font-weight: 800; color: #0b2b8c;">Customer :</td>
+          <td style="width: 66%; font-weight: 700; color: #0f172a;">{{ invoice.customer.name }}</td>
+          <td class="ar-text" style="width: 20%; text-align: right; font-weight: 800; color: #0b2b8c;">السيد / السادة :</td>
         </tr>
       </table>
       <table class="bi-table">
         <tr>
-          <td style="width: 38%;"><strong>Tel. :</strong> <span class="ltr-num">{{ invoice.customer.phone|default:"—" }}</span></td>
-          <td style="width: 62%;"><strong>Address :</strong> {{ invoice.billing_address|default:invoice.customer.address|default:"—" }}{% if invoice.customer.city %} ({{ invoice.customer.city }}){% endif %}</td>
+          <td style="width: 38%;"><strong style="color: #0b2b8c;">Tel. :</strong> <span class="ltr-num" style="color: #0f172a; font-weight: 700;">{{ invoice.customer.phone|default:"" }}</span> <span class="ar-text" style="color: #0b2b8c; font-weight: 800;">تلفون :</span></td>
+          <td style="width: 62%;"><strong style="color: #0b2b8c;">Address :</strong> <span style="color: #0f172a; font-weight: 700;">{{ invoice.billing_address|default:invoice.customer.address|default:"" }}{% if invoice.customer.city %} ({{ invoice.customer.city }}){% endif %}</span> <span class="ar-text" style="color: #0b2b8c; font-weight: 800;">العنوان :</span></td>
         </tr>
       </table>
     </div>
 
     <table class="meta-table">
       <tr>
-        <th>Cust. No / <span class="ar-text">رقم العميل</span></th>
-        <th>Sales Man ID / <span class="ar-text">المندوب</span></th>
-        <th>Payment Terms / <span class="ar-text">شروط الدفع</span></th>
-        <th>L.P.O. No. / <span class="ar-text">رقم طلب الشراء</span></th>
+        <th style="width: 25%;">Cust. No. &nbsp;<span class="ar-text" style="float: right;">رقم العميل</span></th>
+        <th style="width: 25%;">Sales Man ID &nbsp;<span class="ar-text" style="float: right;">المندوب</span></th>
+        <th style="width: 25%;">Payment Terms &nbsp;<span class="ar-text" style="float: right;">شروط الدفع</span></th>
+        <th style="width: 25%;">L.P.O. No. &nbsp;<span class="ar-text" style="float: right;">رقم طلب الشراء</span></th>
       </tr>
       <tr>
-        <td class="center">{{ invoice.customer.customer_code|default:"—" }}</td>
-        <td class="center">{{ invoice.salesman_name|default:invoice.created_by.get_full_name|default:invoice.created_by.username }}</td>
-        <td class="center">{{ invoice.display_payment_terms }}</td>
-        <td class="center">{{ invoice.lpo_number|default:"—" }}</td>
+        <td>{{ invoice.customer.customer_code|default:"" }}</td>
+        <td>{{ invoice.salesman_name|default:invoice.created_by.get_full_name|default:invoice.created_by.username }}</td>
+        <td>{{ invoice.display_payment_terms }}</td>
+        <td>{{ invoice.lpo_number|default:"" }}</td>
       </tr>
     </table>
 
     <table class="items">
+      <colgroup>
+        <col style="width: 6.2%;" />
+        <col style="width: 29.8%;" />
+        <col style="width: 12.2%;" />
+        <col style="width: 7.4%;" />
+        <col style="width: 7.4%;" />
+        <col style="width: 6.8%;" />
+        <col style="width: 5.2%;" />
+        <col style="width: 8.6%;" />
+        <col style="width: 9.2%;" />
+        <col style="width: 7.2%;" />
+      </colgroup>
       <thead>
         <tr>
           <th rowspan="2">S. No<br /><span class="ar-text">مسلسل</span></th>
-          <th class="left" rowspan="2">Description<br /><span class="ar-text">التفاصيل</span></th>
+          <th rowspan="2">Description<br /><span class="ar-text">التفاصيل</span></th>
           <th rowspan="2">Item Ref.<br /><span class="ar-text">رقم الصنف</span></th>
           <th rowspan="2">Qty.<br /><span class="ar-text">الكمية</span></th>
           <th rowspan="2">Dozen<br /><span class="ar-text">درزن</span></th>
-          <th colspan="2">Unit Price <span class="ar-text">سعر الوحدة</span></th>
+          <th colspan="2">Unit Price<br /><span class="ar-text">سعر الوحدة</span></th>
           <th rowspan="2">Disc. %<br /><span class="ar-text">الخصم %</span></th>
-          <th colspan="2">Ext. Price <span class="ar-text">الإجمالي</span></th>
+          <th colspan="2">Ext. Price<br /><span class="ar-text">الإجمالي</span></th>
         </tr>
         <tr>
-          {% if BILL_BIDI %}
-          <th>Fils</th>
-          <th>K.D.</th>
-          <th>Fils</th>
-          <th>K.D.</th>
-          {% else %}
           <th>K.D.</th>
           <th>Fils</th>
           <th>K.D.</th>
           <th>Fils</th>
-          {% endif %}
         </tr>
       </thead>
       <tbody>
         {% for it in invoice.items.all %}
-        <tr>
+        <tr class="item-row">
           <td class="center">{{ forloop.counter }}</td>
           <td>{{ it.description|default:it.variant.product.description }}</td>
-          <td class="center">{{ it.model_no|default:it.variant.product.style_code|default:it.variant.sku }}</td>
-          <td class="num">{{ it.pair_quantity }}</td>
-          <td class="num"><strong>{{ it.quantity }}</strong></td>
-          {% if BILL_BIDI %}
-          <td class="center">{{ it.unit_price_kd_parts.1 }}</td>
-          <td class="num">{{ it.unit_price_kd_parts.0 }}</td>
-          {% else %}
+          <td class="center" style="font-family: monospace; font-weight: 700;">{{ it.model_no|default:it.variant.product.style_code|default:it.variant.sku }}</td>
+          <td class="center">{{ it.pair_quantity }}</td>
+          <td class="center"><strong>{{ it.quantity }}</strong></td>
           <td class="num">{{ it.unit_price_kd_parts.0 }}</td>
           <td class="center">{{ it.unit_price_kd_parts.1 }}</td>
-          {% endif %}
-          <td class="center">{% if it.effective_item_discount > 0 %}{{ it.effective_discount_percent }}%{% else %}0%{% endif %}</td>
-          {% if BILL_BIDI %}
-          <td class="center"><strong>{{ it.item_net_total_kd_parts.1 }}</strong></td>
-          <td class="num"><strong>{{ it.item_net_total_kd_parts.0 }}</strong></td>
-          {% else %}
+          <td class="center">{% if it.effective_item_discount > 0 %}{{ it.effective_discount_percent }}%{% else %}—{% endif %}</td>
           <td class="num"><strong>{{ it.item_net_total_kd_parts.0 }}</strong></td>
           <td class="center"><strong>{{ it.item_net_total_kd_parts.1 }}</strong></td>
-          {% endif %}
         </tr>
         {% endfor %}
+        {% if invoice.items.all|length < 12 %}
+        <tr>
+          <td style="height: 220px;"></td><td></td><td></td><td></td><td></td>
+          <td></td><td></td><td></td><td></td><td></td>
+        </tr>
+        {% endif %}
+        <tr class="tot-row">
+          <td colspan="7">
+            <table class="bi-table">
+              <tr>
+                <td style="border: 0; padding: 0; font-weight: 800; color: #0b2b8c;">Total Amount</td>
+                <td class="ar-text" style="border: 0; padding: 0; text-align: right; font-weight: 800; color: #0b2b8c;">المبلغ الإجمالي</td>
+              </tr>
+            </table>
+          </td>
+          <td></td>
+          <td class="num" style="color: #0f172a; font-weight: 800;">{{ invoice.subtotal_kd_parts.0 }}</td>
+          <td class="center" style="color: #0f172a; font-weight: 800;">{{ invoice.subtotal_kd_parts.1 }}</td>
+        </tr>
+        <tr class="tot-row">
+          <td colspan="7">
+            <table class="bi-table">
+              <tr>
+                <td style="border: 0; padding: 0; font-weight: 800; color: #0b2b8c;">Total Item Disc.</td>
+                <td class="ar-text" style="border: 0; padding: 0; text-align: right; font-weight: 800; color: #0b2b8c;">خصم الصنف</td>
+              </tr>
+            </table>
+          </td>
+          <td></td>
+          <td class="num" style="color: #0f172a; font-weight: 800;">{{ invoice.total_item_discount_kd_parts.0 }}</td>
+          <td class="center" style="color: #0f172a; font-weight: 800;">{{ invoice.total_item_discount_kd_parts.1 }}</td>
+        </tr>
+        <tr class="tot-row">
+          <td colspan="7">
+            <table class="bi-table">
+              <tr>
+                <td style="border: 0; padding: 0; font-weight: 800; color: #0b2b8c;">Invoice Disc.</td>
+                <td class="ar-text" style="border: 0; padding: 0; text-align: right; font-weight: 800; color: #0b2b8c;">خصم الفاتورة</td>
+              </tr>
+            </table>
+          </td>
+          <td></td>
+          <td class="num" style="color: #0f172a; font-weight: 800;">{{ invoice.invoice_discount_kd_parts.0 }}</td>
+          <td class="center" style="color: #0f172a; font-weight: 800;">{{ invoice.invoice_discount_kd_parts.1 }}</td>
+        </tr>
+        <tr class="tot-row tot-net">
+          <td colspan="7">
+            <table class="bi-table">
+              <tr>
+                <td style="border: 0; padding: 0; font-weight: 900; color: #0b2b8c;">Net.</td>
+                <td class="ar-text" style="border: 0; padding: 0; text-align: right; font-weight: 900; color: #0b2b8c;">الصافي</td>
+              </tr>
+            </table>
+          </td>
+          <td></td>
+          <td class="num" style="color: #0f172a; font-weight: 900;">{{ invoice.grand_total_kd_parts.0 }}</td>
+          <td class="center" style="color: #0f172a; font-weight: 900;">{{ invoice.grand_total_kd_parts.1 }}</td>
+        </tr>
       </tbody>
     </table>
 
-    <table class="totals">
-      <tr>
-        <td>
-          <table class="bi-table">
-            <tr>
-              <td style="border: 0; padding: 0; font-weight: 800; color: #0c2d6b;">Total Amount</td>
-              <td class="ar-text" style="border: 0; padding: 0; text-align: end; font-weight: 800; color: #0c2d6b;">المبلغ الإجمالي</td>
-            </tr>
-          </table>
-        </td>
-        {% if BILL_BIDI %}
-        <td class="center" style="width: 45px;">{{ invoice.subtotal_kd_parts.1 }}</td>
-        <td class="num" style="width: 65px;">{{ invoice.subtotal_kd_parts.0 }}</td>
-        {% else %}
-        <td class="num" style="width: 65px;">{{ invoice.subtotal_kd_parts.0 }}</td>
-        <td class="center" style="width: 45px;">{{ invoice.subtotal_kd_parts.1 }}</td>
-        {% endif %}
-      </tr>
-      <tr>
-        <td>
-          <table class="bi-table">
-            <tr>
-              <td style="border: 0; padding: 0; font-weight: 800; color: #0c2d6b;">Total Item Disc.</td>
-              <td class="ar-text" style="border: 0; padding: 0; text-align: end; font-weight: 800; color: #0c2d6b;">خصم الصنف</td>
-            </tr>
-          </table>
-        </td>
-        {% if BILL_BIDI %}
-        <td class="center">{{ invoice.total_item_discount_kd_parts.1 }}</td>
-        <td class="num">{{ invoice.total_item_discount_kd_parts.0 }}</td>
-        {% else %}
-        <td class="num">{{ invoice.total_item_discount_kd_parts.0 }}</td>
-        <td class="center">{{ invoice.total_item_discount_kd_parts.1 }}</td>
-        {% endif %}
-      </tr>
-      <tr>
-        <td>
-          <table class="bi-table">
-            <tr>
-              <td style="border: 0; padding: 0; font-weight: 800; color: #0c2d6b;">Invoice Disc.</td>
-              <td class="ar-text" style="border: 0; padding: 0; text-align: end; font-weight: 800; color: #0c2d6b;">خصم الفاتورة</td>
-            </tr>
-          </table>
-        </td>
-        {% if BILL_BIDI %}
-        <td class="center">{{ invoice.invoice_discount_kd_parts.1 }}</td>
-        <td class="num">{{ invoice.invoice_discount_kd_parts.0 }}</td>
-        {% else %}
-        <td class="num">{{ invoice.invoice_discount_kd_parts.0 }}</td>
-        <td class="center">{{ invoice.invoice_discount_kd_parts.1 }}</td>
-        {% endif %}
-      </tr>
-      <tr class="grand">
-        <th>
-          <table class="bi-table">
-            <tr>
-              <td style="border: 0; padding: 0; font-weight: 900;">Net.</td>
-              <td class="ar-text" style="border: 0; padding: 0; text-align: end; font-weight: 900;">الصافي</td>
-            </tr>
-          </table>
-        </th>
-        {% if BILL_BIDI %}
-        <th class="center">{{ invoice.grand_total_kd_parts.1 }}</th>
-        <th class="num">{{ invoice.grand_total_kd_parts.0 }}</th>
-        {% else %}
-        <th class="num">{{ invoice.grand_total_kd_parts.0 }}</th>
-        <th class="center">{{ invoice.grand_total_kd_parts.1 }}</th>
-        {% endif %}
-      </tr>
-    </table>
-
-    <div class="words-box">
-      <strong>Amount in Words:</strong> {{ invoice.amount_in_words }}
-      &nbsp;&nbsp;|&nbsp;&nbsp; <strong>Paid:</strong> {{ store_settings.currency_symbol|default:"KD" }} {{ invoice.amount_paid }}
-      &nbsp;&nbsp;|&nbsp;&nbsp; <strong>Balance Due:</strong> {{ store_settings.currency_symbol|default:"KD" }} {{ invoice.balance_due }}
+    <div class="words-strip">
+      <strong style="color: #0b2b8c;">Amount in Words:</strong> {{ invoice.amount_in_words }}
+      &nbsp;&nbsp;|&nbsp;&nbsp; <strong style="color: #0b2b8c;">Paid:</strong> {{ store_settings.currency_symbol|default:"KD" }} {{ invoice.amount_paid }}
+      &nbsp;&nbsp;|&nbsp;&nbsp; <strong style="color: #0b2b8c;">Balance Due:</strong> {{ store_settings.currency_symbol|default:"KD" }} {{ invoice.balance_due }}
     </div>
 
     <div class="ack-box">
-      {% if store_settings.return_notice or store_settings.return_notice_ar %}
-      <table class="bi-table" style="font-size: 9.5px; font-weight: 700; color: #0c2d6b; margin-bottom: 4px;">
+      <table class="ack-table">
         <tr>
-          <td>{{ store_settings.return_notice }}</td>
-          <td class="ar-text" style="text-align: end;">{{ store_settings.return_notice_ar }}</td>
+          <td style="width: 17%;">
+            <div style="font-weight: 800; color: #0b2b8c;">Accountant <span class="ar-text" style="float: right;">المحاسب</span></div>
+            <div class="sig-line"></div>
+          </td>
+          <td style="width: 17%;">
+            <div style="font-weight: 800; color: #0b2b8c;">Saler <span class="ar-text" style="float: right;">البائع</span></div>
+            <div class="sig-line">{{ invoice.salesman_name|default:invoice.created_by.get_full_name|default:invoice.created_by.username }}</div>
+          </td>
+          <td style="width: 19%;">
+            <div style="font-weight: 800; color: #0b2b8c;">Store Keeper <span class="ar-text" style="float: right;">أمين المخازن</span></div>
+            <div class="sig-line"></div>
+          </td>
+          <td style="width: 17%;">
+            <div style="font-weight: 800; color: #0b2b8c;">Delivery <span class="ar-text" style="float: right;">المستلم</span></div>
+            <div class="sig-line"></div>
+          </td>
+          <td style="width: 30%; text-align: center;">
+            {% if store_settings.return_notice_ar %}<div class="ar-text" style="font-size: 10px; font-weight: 800; color: #0b2b8c;">{{ store_settings.return_notice_ar }}</div>{% endif %}
+            {% if store_settings.return_notice %}<div style="font-size: 8px; font-weight: 800; color: #0b2b8c; margin-top: 2px;">{{ store_settings.return_notice }}</div>{% endif %}
+          </td>
         </tr>
       </table>
-      {% endif %}
+
+      <table class="bottom-sig">
+        <tr>
+          <td style="width: 50%; border-bottom: 1px dotted #0b2b8c;">
+            <strong style="color: #0b2b8c;">Signature</strong>
+            {% if invoice.customer_signature %}<img src="{{ invoice.customer_signature }}" style="height: 22px; margin: 0 8px; vertical-align: middle;" />{% endif %}
+            <span class="ar-text" style="float: right; font-weight: 800; color: #0b2b8c;">توقيعه</span>
+          </td>
+          <td style="width: 3%;"></td>
+          <td style="width: 47%; border-bottom: 1px dotted #0b2b8c;">
+            <strong style="color: #0b2b8c;">Receiver Name</strong>
+            <span style="color: #0f172a; font-weight: 700; margin-left: 8px;">{{ invoice.received_by }}</span>
+            <span class="ar-text" style="float: right; font-weight: 800; color: #0b2b8c;">اسم المستلم</span>
+          </td>
+        </tr>
+      </table>
       {% if store_settings.invoice_terms %}
-      <div style="font-size: 9px; font-style: italic; text-align: center; color: #334155;">{{ store_settings.invoice_terms }}</div>
+      <div style="font-size: 8.5px; font-style: italic; text-align: center; color: #475569; margin-top: 4px;">{{ store_settings.invoice_terms }}</div>
       {% endif %}
-      <table class="sig-table">
-        <tr>
-          <td><strong>Accountant / <span class="ar-text">المحاسب</span>:</strong></td>
-          <td><strong>Saler / <span class="ar-text">البائع</span>:</strong> {{ invoice.salesman_name|default:invoice.created_by.get_full_name|default:invoice.created_by.username }}</td>
-          <td><strong>Store Keeper / <span class="ar-text">أمين المخازن</span>:</strong></td>
-          <td><strong>Delivery / <span class="ar-text">المستلم</span>:</strong></td>
-        </tr>
-        <tr>
-          <td colspan="2"><strong>Signature / <span class="ar-text">توقيعه</span>:</strong> {% if invoice.customer_signature %}<img src="{{ invoice.customer_signature }}" style="height: 24px;" />{% endif %}</td>
-          <td colspan="2"><strong>Receiver Name / <span class="ar-text">اسم المستلم</span>:</strong> {{ invoice.received_by }}</td>
-        </tr>
-      </table>
     </div>
 
     {% if store_settings.address or store_settings.address_ar or store_settings.phone or store_settings.secondary_phone or store_settings.fax %}
     <div class="addr-pill">
       {% if store_settings.address_ar or store_settings.fax or store_settings.secondary_phone %}
-      <div class="ar-text">{{ store_settings.address_ar }}{% if store_settings.fax %} - تلفاكس: {{ store_settings.fax }}{% endif %}{% if store_settings.secondary_phone %} - موبايل: {{ store_settings.secondary_phone }}{% endif %}</div>
+      <div class="ar-text">{{ store_settings.address_ar }}{% if store_settings.fax %} - تلفاكس : {{ store_settings.fax }}{% endif %}{% if store_settings.secondary_phone %} - موبايل : {{ store_settings.secondary_phone }}{% endif %}</div>
       {% endif %}
       {% if store_settings.address or store_settings.phone or store_settings.secondary_phone %}
       <div class="ltr-num">{{ store_settings.address }}{% if store_settings.secondary_phone %} - {{ store_settings.secondary_phone }}{% endif %}{% if store_settings.phone %} - Mobile: {{ store_settings.phone }}{% endif %}</div>

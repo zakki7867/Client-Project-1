@@ -1,6 +1,15 @@
 let posActiveRowId = null;
 let posPendingEnterQuery = null;
 
+function posEscapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function posSetActiveRow(rowEl) {
   document.querySelectorAll("#pos-cart-body tr").forEach((tr) => {
     tr.classList.remove("bg-sky-50");
@@ -43,15 +52,15 @@ function posAddItem(variantId, sku, label, stock, unitsPerDegen, wholesalePrice)
   tr.addEventListener("click", () => posSetActiveRow(tr));
   tr.innerHTML = `
     <td class="p-2 text-xs">
-      <input type="hidden" name="variant_id" value="${variantId}" />
-      <div class="font-semibold text-slate-900">${label}</div>
-      <div class="font-mono text-slate-400">${sku} &middot; ${stockLabel}: ${stock} Carton (${upd} pairs/carton)</div>
+      <input type="hidden" name="variant_id" value="${posEscapeHtml(variantId)}" />
+      <div class="font-semibold text-slate-900">${posEscapeHtml(label)}</div>
+      <div class="font-mono text-slate-400">${posEscapeHtml(sku)} &middot; ${posEscapeHtml(stockLabel)}: ${posEscapeHtml(stock)} Carton (${upd} pairs/carton)</div>
     </td>
     <td class="p-2 text-right font-mono text-xs text-slate-600 pos-pairs-cell">${upd}</td>
     <td class="p-2 w-20"><input type="number" name="qty" min="1" value="1" onfocus="posSetActiveRow(this.closest('tr'))" oninput="posRecalc()" /></td>
-    <td class="p-2 w-28"><input type="number" step="0.001" min="0" name="unit_price" value="${wholesalePrice}" ${readonlyAttr} onfocus="posSetActiveRow(this.closest('tr'))" oninput="posRecalc()" /></td>
+    <td class="p-2 w-28"><input type="number" step="0.001" min="0" name="unit_price" value="${posEscapeHtml(wholesalePrice)}" ${readonlyAttr} onfocus="posSetActiveRow(this.closest('tr'))" oninput="posRecalc()" /></td>
     <td class="p-2 w-20"><input type="number" step="0.01" min="0" max="100" name="discount_percent" value="0" onfocus="posSetActiveRow(this.closest('tr'))" oninput="posRecalc()" /></td>
-    <td class="p-2 text-right font-semibold pos-line-total">${wholesalePrice}</td>
+    <td class="p-2 text-right font-semibold pos-line-total">${posEscapeHtml(wholesalePrice)}</td>
     <td class="p-2 text-right"><button type="button" onclick="event.stopPropagation(); posRemoveRow(this.closest('tr'));" class="text-rose-600 font-bold text-xs">✕</button></td>
   `;
   body.appendChild(tr);
@@ -182,14 +191,16 @@ function posHandleSubmit(form) {
     alert(form.dataset.msgEmpty || "Please add at least one wholesale product to the bill.");
     return false;
   }
+  const printAfter = document.getElementById("pos-print-after-save")?.value === "1";
   const btn = document.getElementById("pos-submit-btn");
   if (btn) {
     btn.disabled = true;
-    btn.textContent = form.dataset.msgProcessing || "Issuing Invoice...";
+    if (!printAfter) btn.textContent = form.dataset.msgProcessing || "Issuing Invoice...";
   }
   const printBtn = document.getElementById("pos-submit-print-btn");
   if (printBtn) {
     printBtn.disabled = true;
+    if (printAfter) printBtn.textContent = form.dataset.msgProcessing || "Issuing Invoice...";
   }
   return true;
 }
@@ -242,6 +253,17 @@ async function posQuickAddCustomer(form) {
 document.addEventListener("DOMContentLoaded", () => {
   posSyncInvoiceType();
 
+  const fmtSel = document.getElementById("pos-print-format");
+  if (fmtSel) {
+    try {
+      const saved = localStorage.getItem("ms_print_format");
+      if (saved === "80mm" || saved === "a4") fmtSel.value = saved;
+    } catch (e) {}
+    fmtSel.addEventListener("change", () => {
+      try { localStorage.setItem("ms_print_format", fmtSel.value); } catch (e) {}
+    });
+  }
+
   const searchInput = document.getElementById("pos-search-input");
   const resultsEl = document.getElementById("pos-search-results");
   if (searchInput && resultsEl) {
@@ -281,10 +303,24 @@ document.addEventListener("DOMContentLoaded", () => {
     const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : "";
     const inInput = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
 
+    if (e.key === "F9") {
+      const form = document.getElementById("pos-form");
+      if (form) {
+        e.preventDefault();
+        const flag = document.getElementById("pos-print-after-save");
+        if (flag) flag.value = "1";
+        if (typeof form.requestSubmit === "function") form.requestSubmit();
+        else if (posHandleSubmit(form)) form.submit();
+      }
+      return;
+    }
+
     if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
       const form = document.getElementById("pos-form");
       if (form) {
         e.preventDefault();
+        const flag = document.getElementById("pos-print-after-save");
+        if (flag) flag.value = "0";
         if (typeof form.requestSubmit === "function") form.requestSubmit();
         else if (posHandleSubmit(form)) form.submit();
       }

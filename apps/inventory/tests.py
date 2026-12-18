@@ -541,6 +541,20 @@ def test_inventory_variant_lifecycle_safe_redirects_and_atomic_rollback(
 @pytest.mark.django_db
 def test_arabic_and_punctuation_sku_generation_and_long_description(db):
     cat = Category.objects.create(name="Arabic Footwear")
+    arabic_prod = Product.objects.create(
+        description="حذاء جلدي فاخر للمناسبات الرسمية",
+        style_code="---",
+        category=cat,
+        units_per_degen=24,
+    )
+    arabic_var = ProductVariant.objects.create(
+        product=arabic_prod,
+        cost_price=Decimal("10.000"),
+        wholesale_price=Decimal("15.000"),
+    )
+    assert arabic_var.sku == "ITEM"
+    assert arabic_prod.name == arabic_prod.description
+
     long_desc = "حذاء جلدي فاخر للمناسبات الرسمية " + ("A" * 200)
     assert len(long_desc) <= 255
     prod = Product.objects.create(
@@ -554,5 +568,5 @@ def test_arabic_and_punctuation_sku_generation_and_long_description(db):
         cost_price=Decimal("10.000"),
         wholesale_price=Decimal("15.000"),
     )
-    assert var.sku == "ITEM"
+    assert var.sku == "AAAAAA"
     assert prod.name == prod.description

@@ -1,28 +1,37 @@
 {% load i18n %}
-{% get_current_language_bidi as BILL_BIDI %}
 <style id="bill-page-style">
   @page { size: A4; margin: 10mm; }
 </style>
 <style>
   .bill-wrapper {
-    --ms-blue: #133e87;
-    --ms-blue-dark: #0c2d6b;
-    --ms-blue-soft: #eef4ff;
-    --ms-blue-tint: #f8fbff;
-    --ms-border: #1d4ed8;
+    --ms-blue: #0b2b8c;
+    --ms-blue-mid: #1a3ea6;
+    --ms-blue-rule: #93a8dc;
     font-family: "Tahoma", "Arial", "Geeza Pro", "Noto Sans Arabic", sans-serif;
-    color: #0f172a;
+    color: var(--ms-blue);
     background: #fff;
     margin: 0 auto;
-    font-size: 12.5px;
-    line-height: 1.4;
+    font-size: 12px;
+    line-height: 1.35;
+    direction: ltr;
+    text-align: left;
   }
-  .bill-wrapper.paper-a4 { max-width: 820px; }
+  .bill-wrapper * {
+    box-sizing: border-box;
+  }
+  .bill-wrapper.paper-a4 {
+    max-width: 210mm;
+    width: 100%;
+  }
   .bill-wrapper.paper-a4 .sheet {
-    border: 2px solid var(--ms-blue);
-    border-radius: 8px;
-    padding: 14px 16px;
+    padding: 8px 10px 10px;
     background: #fff;
+    color: var(--ms-blue);
+    direction: ltr;
+  }
+  .bill-data {
+    color: #0f172a;
+    font-weight: 700;
   }
   .ar-text {
     direction: rtl;
@@ -35,95 +44,94 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Marina Shoes Bilingual Header */
+  /* 1. Classic Marina Shoes Header */
   .ms-header {
     display: grid;
-    grid-template-columns: 1fr 1.65fr 1fr;
+    grid-template-columns: 1fr 1.6fr 1fr;
     align-items: center;
-    gap: 10px;
-    padding-bottom: 8px;
+    gap: 8px;
+    padding: 2px 2px 6px;
   }
   .ms-brand-left {
-    font-size: 19px;
-    font-weight: 800;
+    font-family: Impact, "Arial Narrow", "Tahoma", sans-serif;
+    font-size: 22px;
+    font-weight: 900;
     color: var(--ms-blue);
-    letter-spacing: 0.03em;
-    text-align: start;
+    letter-spacing: 0.02em;
+    line-height: 1;
+    text-align: left;
   }
   .ms-brand-center {
     text-align: center;
   }
   .ms-name-ar {
     margin: 0;
-    font-size: 24px;
+    font-size: 27px;
     font-weight: 800;
-    color: var(--ms-blue-dark);
+    color: var(--ms-blue);
     line-height: 1.15;
   }
   .ms-name-en {
-    margin: 2px 0 0;
-    font-size: 18px;
-    font-weight: 800;
+    margin: 1px 0 0;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 19px;
+    font-weight: 700;
     color: var(--ms-blue);
-    letter-spacing: 0.06em;
+    letter-spacing: 0.05em;
+    line-height: 1.15;
   }
   .ms-tag-ar {
     font-size: 12.5px;
     font-weight: 700;
-    color: var(--ms-blue-dark);
+    color: var(--ms-blue);
     margin-top: 2px;
+    line-height: 1.25;
   }
   .ms-tag-en {
     font-size: 11px;
     font-weight: 700;
     color: var(--ms-blue);
+    line-height: 1.25;
   }
   .ms-phones {
-    text-align: end;
-    font-size: 15px;
+    text-align: right;
+    font-size: 17px;
     font-weight: 800;
     color: var(--ms-blue);
-    line-height: 1.5;
+    line-height: 1.35;
   }
   .ms-phone-row {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     justify-content: flex-end;
     gap: 6px;
-    width: 100%;
+    margin-bottom: 2px;
   }
-  .ms-phone-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 18px;
-    height: 18px;
-    border: 1.5px solid var(--ms-blue);
-    border-radius: 50%;
-    font-size: 10px;
-    line-height: 1;
+  .ms-phone-svg {
+    width: 19px;
+    height: 19px;
     flex-shrink: 0;
   }
   .ms-email-sub {
-    font-size: 10.5px;
+    font-size: 10px;
     font-weight: 600;
     color: #334155;
     margin-top: 2px;
   }
   .ms-double-rule {
-    border-top: 3px solid var(--ms-blue);
+    border-top: 2.5px solid var(--ms-blue);
     border-bottom: 1.5px solid var(--ms-blue);
     height: 5px;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
   }
 
-  /* Invoice No / Title / Date Row */
+  /* 2. Invoice No. / INVOICE / Date Row */
   .ms-title-row {
     display: grid;
     grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    gap: 12px;
-    margin-bottom: 10px;
+    gap: 10px;
+    margin-bottom: 8px;
   }
   .ms-pill-field {
     display: flex;
@@ -136,415 +144,538 @@
   .ms-pill-label {
     font-size: 11.5px;
     font-weight: 800;
-    color: var(--ms-blue-dark);
+    color: var(--ms-blue);
     white-space: nowrap;
   }
   .ms-pill-box {
-    border: 1.5px solid var(--ms-blue);
-    border-radius: 8px;
+    border: 1.8px solid var(--ms-blue);
+    border-radius: 9px;
     padding: 4px 12px;
-    min-width: 120px;
-    text-align: center;
+    min-width: 132px;
+    min-height: 29px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     font-weight: 800;
     font-size: 12.5px;
     color: #0f172a;
-    background: var(--ms-blue-tint);
+    background: #fff;
   }
   .ms-inv-center {
     text-align: center;
   }
   .ms-inv-heading {
-    font-size: 16px;
+    font-size: 17px;
     font-weight: 900;
-    color: var(--ms-blue-dark);
+    color: var(--ms-blue);
     letter-spacing: 0.08em;
-    margin-bottom: 3px;
+    line-height: 1.05;
+    margin-bottom: 2px;
   }
   .ms-inv-type-pill {
-    display: inline-block;
-    border: 1.5px solid var(--ms-blue);
-    background: var(--ms-blue-soft);
-    color: var(--ms-blue-dark);
-    border-radius: 8px;
-    padding: 3px 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    border: 1.8px solid var(--ms-blue);
+    border-radius: 9px;
+    padding: 3px 16px;
+    min-width: 150px;
+    min-height: 27px;
     font-size: 11px;
     font-weight: 800;
-    letter-spacing: 0.04em;
+    color: #0f172a;
+    background: #fff;
+    letter-spacing: 0.03em;
   }
 
-  /* Customer Box & Secondary Metadata Strip */
+  /* 3. Customer Details Box */
   .ms-cust-box {
-    border: 1.5px solid var(--ms-blue);
-    border-radius: 8px;
+    border: 1.8px solid var(--ms-blue);
+    border-radius: 9px;
     overflow: hidden;
-    margin-bottom: 8px;
-    font-size: 12px;
+    margin-bottom: 6px;
+    font-size: 11.5px;
   }
   .ms-cust-line {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     justify-content: space-between;
-    gap: 10px;
-    padding: 6px 10px;
-    border-bottom: 1px solid #93c5fd;
-  }
-  .ms-cust-line:last-child {
-    border-bottom: 0;
+    gap: 8px;
+    padding: 5px 10px;
+    border-bottom: 1px solid var(--ms-blue-rule);
   }
   .ms-cust-split {
     display: grid;
-    grid-template-columns: 1fr 1.4fr;
-    gap: 12px;
-    padding: 6px 10px;
+    grid-template-columns: 0.9fr 1.35fr;
+    gap: 14px;
+    padding: 5px 10px;
   }
   .ms-bilingual-pair {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 8px;
+    gap: 6px;
     width: 100%;
   }
-  .ms-lbl-en {
+  .ms-lbl {
     font-weight: 800;
-    color: var(--ms-blue-dark);
-    white-space: nowrap;
-  }
-  .ms-lbl-ar {
-    font-weight: 800;
-    color: var(--ms-blue-dark);
+    color: var(--ms-blue);
     white-space: nowrap;
   }
   .ms-val {
     font-weight: 700;
     color: #0f172a;
     flex: 1;
-    padding: 0 6px;
+    padding: 0 5px;
     overflow-wrap: anywhere;
     word-break: break-word;
   }
 
+  /* 4. Meta Strip: Cust. No / Sales Man ID / Payment Terms / L.P.O. No. */
   .ms-meta-strip {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    border: 1.5px solid var(--ms-blue);
-    border-radius: 8px;
+    border: 1.8px solid var(--ms-blue);
+    border-radius: 9px;
     overflow: hidden;
-    margin-bottom: 10px;
-    font-size: 11px;
+    margin-bottom: 7px;
+    font-size: 10.5px;
   }
   .ms-meta-cell {
-    border-inline-end: 1.5px solid var(--ms-blue);
+    border-right: 1.6px solid var(--ms-blue);
+    padding: 3px 7px 4px;
+    min-height: 36px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
   }
   .ms-meta-cell:last-child {
-    border-inline-end: 0;
+    border-right: 0;
   }
   .ms-meta-head {
     display: flex;
     justify-content: space-between;
+    align-items: baseline;
     gap: 4px;
-    padding: 3px 7px;
-    background: var(--ms-blue-soft);
-    border-bottom: 1px solid var(--ms-blue);
     font-weight: 800;
-    color: var(--ms-blue-dark);
+    color: var(--ms-blue);
+    line-height: 1.2;
   }
   .ms-meta-val {
-    padding: 4px 7px;
-    min-height: 22px;
     font-weight: 700;
     color: #0f172a;
+    font-size: 11px;
     text-align: center;
+    padding-top: 2px;
+    min-height: 15px;
     overflow-wrap: anywhere;
     word-break: break-word;
   }
 
-  /* Keep English label on left and Arabic label on right even in RTL mode */
-  [dir="rtl"] .ms-cust-line,
-  [dir="rtl"] .ms-bilingual-pair,
-  [dir="rtl"] .ms-meta-head,
-  [dir="rtl"] .tot-label-flex,
-  [dir="rtl"] .return-notice-row,
-  [dir="rtl"] .staff-sig-title,
-  [dir="rtl"] .bottom-sig-row {
-    flex-direction: row-reverse;
+  /* 5. Unified Items + Totals Table (100% Aligned Vertical Lines!) */
+  .ms-grid-shell {
+    border: 1.8px solid var(--ms-blue);
+    border-radius: 10px;
+    overflow: hidden;
+    background: #fff;
   }
-
-  /* Items Table (Multi-page friendly) */
   table.items {
     width: 100%;
     border-collapse: collapse;
-    border: 1.5px solid var(--ms-blue);
-    margin-top: 4px;
+    table-layout: fixed;
   }
+  table.items col.c-sno   { width: 6.2%; }
+  table.items col.c-desc  { width: 29.8%; }
+  table.items col.c-ref   { width: 12.2%; }
+  table.items col.c-qty   { width: 7.4%; }
+  table.items col.c-doz   { width: 7.4%; }
+  table.items col.c-ukd   { width: 6.8%; }
+  table.items col.c-ufils { width: 5.2%; }
+  table.items col.c-disc  { width: 8.6%; }
+  table.items col.c-ekd   { width: 9.2%; }
+  table.items col.c-efils { width: 7.2%; }
+
   table.items thead {
     display: table-header-group;
   }
-  table.items th,
-  table.items td {
-    border: 1px solid var(--ms-blue);
-    padding: 5px 6px;
-  }
   table.items thead th {
-    background: var(--ms-blue-soft);
-    color: var(--ms-blue-dark);
+    color: var(--ms-blue);
     font-size: 10.5px;
     font-weight: 800;
     text-align: center;
     vertical-align: middle;
+    padding: 4px 3px;
+    border-right: 1.5px solid var(--ms-blue);
+    border-bottom: 1.5px solid var(--ms-blue);
+    background: #fff;
+    line-height: 1.2;
   }
-  table.items thead th.left {
-    text-align: start;
+  table.items thead th:last-child {
+    border-right: 0;
   }
-  table.items tbody td {
-    font-size: 11.5px;
-    vertical-align: middle;
-    border-top: 1px solid #cbd5e1;
-    border-bottom: 1px solid #cbd5e1;
-    overflow-wrap: anywhere;
-    word-break: break-word;
+  table.items thead tr.sub-head th {
+    font-size: 9.5px;
+    padding: 2px 2px;
   }
-  table.items tbody tr:nth-child(even) {
-    background: #fafcff;
-  }
-  table.items tr {
-    break-inside: avoid;
-    page-break-inside: avoid;
+  table.items thead tr.sub-head th.u-fils {
+    border-right: 1.5px solid var(--ms-blue);
   }
   .th-bi {
     display: block;
-    line-height: 1.25;
+    line-height: 1.2;
   }
-  .num { text-align: end; direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
-  .center { text-align: center; direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
 
-  /* Totals Block (4 Pill Rows matching Marina Shoes invoice) */
-  .ms-totals-wrap {
-    margin-top: 6px;
+  table.items tbody tr {
     break-inside: avoid;
     page-break-inside: avoid;
   }
-  table.ms-totals-table {
-    width: 100%;
-    border-collapse: collapse;
+  table.items tbody td {
+    color: #0f172a;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 5px;
+    vertical-align: top;
+    border-right: 1.5px solid var(--ms-blue);
+    border-bottom: 0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
-  table.ms-totals-table td,
-  table.ms-totals-table th {
-    border: 1.5px solid var(--ms-blue);
-    padding: 5px 9px;
-    font-size: 12px;
+  table.items tbody td:last-child {
+    border-right: 0;
   }
-  table.ms-totals-table .tot-label-cell {
+  table.items tbody tr.item-row td {
+    border-bottom: 1px dashed #d6dff2;
+  }
+  table.items tbody tr.item-row:last-of-type td {
+    border-bottom: 0;
+  }
+  table.items tbody tr.ms-filler-row td {
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  /* Integrated 4-Row Pill Totals inside the exact same table */
+  table.items tbody tr.tot-row td {
+    border-top: 1.5px solid var(--ms-blue);
+    border-right: 1.5px solid var(--ms-blue);
+    padding: 4px 8px;
+    font-size: 11.5px;
+    vertical-align: middle;
+    color: var(--ms-blue);
     background: #fff;
+  }
+  table.items tbody tr.tot-row td:last-child {
+    border-right: 0;
+  }
+  table.items tbody tr.tot-row.tot-first td {
+    border-top: 1.8px solid var(--ms-blue);
+  }
+  table.items tbody tr.tot-row.tot-net td {
+    font-weight: 900;
+    font-size: 12.5px;
   }
   .tot-label-flex {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     font-weight: 800;
-    color: var(--ms-blue-dark);
+    color: var(--ms-blue);
   }
-  table.ms-totals-table tr.net-row td,
-  table.ms-totals-table tr.net-row th {
-    background: var(--ms-blue-soft);
-    color: var(--ms-blue-dark);
-    font-weight: 900;
-    font-size: 13px;
+  .tot-num {
+    color: #0f172a;
+    font-weight: 800;
+    text-align: right;
+    direction: ltr;
+    unicode-bidi: isolate;
+    font-variant-numeric: tabular-nums;
   }
-  .kd-col { width: 72px; }
-  .fils-col { width: 52px; }
-
-  /* Amount in Words + Payment Summary */
-  .summary-extra {
-    display: grid;
-    grid-template-columns: 1.4fr 1fr;
-    gap: 10px;
-    margin-top: 8px;
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
-  .words-box {
-    border: 1px solid var(--ms-blue);
-    border-radius: 6px;
-    padding: 7px 10px;
-    background: var(--ms-blue-tint);
-  }
-  .words-label { font-size: 10.5px; font-weight: 800; color: var(--ms-blue-dark); text-transform: uppercase; margin-bottom: 2px; }
-  .words-text { font-size: 12px; font-weight: 700; color: #0f172a; }
-  .pay-info { margin-top: 4px; font-size: 10.5px; color: #334155; }
-  table.pay-mini {
-    width: 100%;
-    border-collapse: collapse;
-  }
-  table.pay-mini th,
-  table.pay-mini td {
-    border: 1px solid var(--ms-blue);
-    padding: 4px 8px;
-    font-size: 11.5px;
-  }
-  table.pay-mini th {
-    background: var(--ms-blue-soft);
-    color: var(--ms-blue-dark);
-    text-align: start;
+  .tot-fils {
+    color: #0f172a;
+    font-weight: 800;
+    text-align: center;
+    direction: ltr;
+    unicode-bidi: isolate;
+    font-variant-numeric: tabular-nums;
   }
 
-  /* Footer: Return Notice, Staff Signatures, Address Pill */
-  .ack-box {
-    margin-top: 10px;
-    padding-top: 6px;
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
-  .return-notice-row {
+  .num { text-align: right; direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
+  .center { text-align: center; direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
+  .disc-sub { display: block; font-size: 8.5px; color: #475569; font-weight: 600; }
+
+  /* Subtle compact words + payment strip */
+  .ms-words-strip {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
-    align-items: center;
+    align-items: baseline;
+    gap: 4px 12px;
+    margin-top: 5px;
+    padding: 2px 4px;
+    font-size: 10px;
+    color: #334155;
+    border-bottom: 1px dashed var(--ms-blue-rule);
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .ms-words-strip strong {
+    color: var(--ms-blue);
+  }
+
+  /* 6. Signatures & Return Notice (Matches Image) */
+  .ack-box {
+    margin-top: 9px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .ack-top-row {
+    display: grid;
+    grid-template-columns: 2.35fr 1fr;
+    align-items: end;
     gap: 12px;
     margin-bottom: 8px;
-    padding: 5px 8px;
-    border-radius: 6px;
-    background: var(--ms-blue-tint);
-    border: 1px solid #bfdbfe;
-  }
-  .return-notice-en {
-    font-size: 10px;
-    font-weight: 800;
-    color: var(--ms-blue-dark);
-  }
-  .return-notice-ar {
-    font-size: 11.5px;
-    font-weight: 800;
-    color: var(--ms-blue-dark);
-  }
-  .ack-terms-note {
-    font-size: 10.5px;
-    font-style: italic;
-    color: #334155;
-    text-align: center;
-    margin: 0 0 8px;
   }
   .staff-sig-grid {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 12px;
-    font-size: 11px;
-    margin-bottom: 10px;
+    grid-template-columns: 1fr 0.92fr 1.28fr 0.95fr;
+    align-items: end;
+    gap: 8px;
+    font-size: 9.8px;
   }
   .staff-sig-item {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
     text-align: center;
   }
   .staff-sig-title {
     display: flex;
     justify-content: space-between;
+    align-items: baseline;
+    gap: 3px;
     font-weight: 800;
-    color: var(--ms-blue-dark);
-    margin-bottom: 16px;
+    color: var(--ms-blue);
+    margin-bottom: 17px;
+    white-space: nowrap;
   }
   .staff-sig-line {
-    border-bottom: 1px dotted var(--ms-blue);
-    min-height: 16px;
-    font-size: 11px;
+    border-bottom: 1.2px dotted var(--ms-blue);
+    min-height: 15px;
+    font-size: 10px;
     font-weight: 700;
     color: #0f172a;
-    padding-bottom: 2px;
+    padding-bottom: 1px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
+  .return-notice-side {
+    text-align: center;
+    padding-bottom: 1px;
+  }
+  .return-notice-ar {
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--ms-blue);
+    line-height: 1.3;
+  }
+  .return-notice-en {
+    font-size: 8.5px;
+    font-weight: 800;
+    color: var(--ms-blue);
+    line-height: 1.25;
+    margin-top: 2px;
+  }
+
   .bottom-sig-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 18px;
-    font-size: 11.5px;
-    margin-bottom: 10px;
+    gap: 16px;
+    font-size: 11px;
+    margin-bottom: 4px;
   }
   .bottom-sig-row {
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
-    gap: 8px;
-    border-bottom: 1px dotted var(--ms-blue);
-    min-height: 36px;
-    padding-bottom: 3px;
+    gap: 6px;
   }
-  .sig-label { font-weight: 800; color: var(--ms-blue-dark); white-space: nowrap; }
-  .sig-val { font-weight: 700; color: #0f172a; text-align: center; flex: 1; }
-  .sig-img { max-height: 34px; max-width: 140px; object-fit: contain; }
+  .sig-label {
+    font-weight: 800;
+    color: var(--ms-blue);
+    white-space: nowrap;
+  }
+  .sig-dots {
+    flex: 1;
+    border-bottom: 1.2px dotted var(--ms-blue);
+    min-height: 22px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 2px;
+    color: #0f172a;
+    font-weight: 700;
+    font-size: 10.5px;
+  }
+  .sig-img {
+    max-height: 28px;
+    max-width: 130px;
+    object-fit: contain;
+  }
+  .ack-terms-note {
+    font-size: 9px;
+    font-style: italic;
+    color: #475569;
+    text-align: center;
+    margin: 2px 0 6px;
+  }
 
+  /* 7. Bottom Address Pill Box */
   .ms-address-pill {
-    border: 1.5px solid var(--ms-blue);
-    border-radius: 14px;
+    border: 1.8px solid var(--ms-blue);
+    border-radius: 16px;
     padding: 5px 12px;
     text-align: center;
     background: #fff;
-    color: var(--ms-blue-dark);
+    color: var(--ms-blue);
     font-weight: 800;
-    line-height: 1.45;
+    line-height: 1.4;
     break-inside: avoid;
     page-break-inside: avoid;
   }
   .ms-address-ar { font-size: 12px; }
-  .ms-address-en { font-size: 11px; }
+  .ms-address-en { font-size: 10.8px; }
 
-  /* 80mm Thermal Receipt layout */
+  /* Visibility Toggles */
+  .bill-wrapper.paper-a4 .thermal-only { display: none !important; }
+  .bill-wrapper.paper-80mm .a4-only { display: none !important; }
+
+  /* 80mm Thermal Receipt Layout (Clean & Compact) */
   .bill-wrapper.paper-80mm {
     width: 74mm;
     max-width: 74mm;
-    font-size: 11px;
-    line-height: 1.35;
+    font-size: 10.5px;
+    line-height: 1.32;
+    color: #0f172a;
   }
   .bill-wrapper.paper-80mm .sheet {
-    border: 1px dashed #334155;
-    border-radius: 0;
-    padding: 6px 7px;
+    border: 1px dashed #64748b;
+    padding: 6px 6px 8px;
+    background: #fff;
   }
   .bill-wrapper.paper-80mm .ms-header {
     display: block;
     text-align: center;
-    border-bottom: 1px dashed #0f172a;
-    padding-bottom: 6px;
-    margin-bottom: 6px;
+    padding-bottom: 5px;
+    border-bottom: 1.5px solid var(--ms-blue);
+    margin-bottom: 5px;
   }
   .bill-wrapper.paper-80mm .ms-brand-left,
-  .bill-wrapper.paper-80mm .ms-double-rule,
-  .bill-wrapper.paper-80mm .a4-only { display: none !important; }
-  .bill-wrapper.paper-a4 .thermal-only { display: none !important; }
-  .bill-wrapper.paper-80mm .ms-name-ar { font-size: 15px; }
-  .bill-wrapper.paper-80mm .ms-name-en { font-size: 13px; }
+  .bill-wrapper.paper-80mm .ms-double-rule { display: none !important; }
+  .bill-wrapper.paper-80mm .ms-name-ar { font-size: 17px; }
+  .bill-wrapper.paper-80mm .ms-name-en { font-size: 13.5px; }
+  .bill-wrapper.paper-80mm .ms-tag-ar { font-size: 10px; }
+  .bill-wrapper.paper-80mm .ms-tag-en { font-size: 9px; }
   .bill-wrapper.paper-80mm .ms-phones { text-align: center; font-size: 11px; margin-top: 3px; }
-  .bill-wrapper.paper-80mm .ms-phone-row { justify-content: center; }
-  .bill-wrapper.paper-80mm .ms-title-row { display: block; text-align: center; margin-bottom: 6px; }
-  .bill-wrapper.paper-80mm .ms-pill-field { justify-content: center; margin-top: 3px; }
-  .bill-wrapper.paper-80mm .ms-pill-box { min-width: auto; padding: 2px 8px; font-size: 10.5px; }
-  .bill-wrapper.paper-80mm .ms-cust-box { border: 0; border-bottom: 1px dashed #0f172a; border-radius: 0; font-size: 10.5px; }
+  .bill-wrapper.paper-80mm .ms-phone-row { display: inline-flex; margin: 0 4px; }
+  .bill-wrapper.paper-80mm .ms-phone-svg { width: 12px; height: 12px; }
+  .bill-wrapper.paper-80mm .ms-title-row { display: block; text-align: center; margin-bottom: 5px; }
+  .bill-wrapper.paper-80mm .ms-inv-heading { font-size: 13px; }
+  .bill-wrapper.paper-80mm .ms-inv-type-pill { min-width: auto; min-height: auto; padding: 2px 10px; font-size: 9.5px; border-width: 1px; margin-bottom: 3px; }
+  .bill-wrapper.paper-80mm .ms-pill-field { justify-content: space-between; margin-top: 2px; font-size: 10px; }
+  .bill-wrapper.paper-80mm .ms-pill-box { min-width: auto; min-height: auto; border: 0; padding: 0; font-size: 10.5px; }
+  .bill-wrapper.paper-80mm .ms-cust-box { border: 0; border-top: 1px dashed #64748b; border-bottom: 1px dashed #64748b; border-radius: 0; font-size: 10px; padding: 3px 0; }
   .bill-wrapper.paper-80mm .ms-cust-line,
-  .bill-wrapper.paper-80mm .ms-cust-split { display: block; padding: 2px 0; border: 0; }
-  .bill-wrapper.paper-80mm .ms-meta-strip { grid-template-columns: 1fr 1fr; font-size: 9.5px; }
-  .bill-wrapper.paper-80mm .summary-extra { display: block; }
-  .bill-wrapper.paper-80mm .words-box { border: 0; border-top: 1px dashed #94a3b8; background: #fff; padding: 5px 0; font-size: 10px; }
-  .bill-wrapper.paper-80mm table.pay-mini { margin-top: 4px; }
-  .bill-wrapper.paper-80mm .staff-sig-grid,
-  .bill-wrapper.paper-80mm .bottom-sig-grid { grid-template-columns: 1fr; gap: 6px; }
-  .bill-wrapper.paper-80mm .return-notice-row { display: block; text-align: center; }
-  .bill-wrapper.paper-80mm .ms-address-pill { border-radius: 4px; font-size: 9.5px; padding: 4px 6px; }
-  .thermal-item { border-bottom: 1px dotted #cbd5e1; padding: 4px 0; break-inside: avoid; }
-  .thermal-item-title { font-weight: 700; font-size: 11px; }
-  .thermal-item-meta { font-size: 9.5px; color: #475569; }
-  .thermal-item-nums { display: flex; justify-content: space-between; font-size: 10.5px; font-weight: 600; margin-top: 2px; }
+  .bill-wrapper.paper-80mm .ms-cust-split { display: block; padding: 1px 0; border: 0; }
+  .bill-wrapper.paper-80mm .ms-cust-line .ms-lbl.ar-text { display: none; }
+  .bill-wrapper.paper-80mm .ms-bilingual-pair .ms-lbl.ar-text { display: none; }
+  .bill-wrapper.paper-80mm .ms-meta-strip { grid-template-columns: 1fr 1fr; border-width: 1px; border-radius: 4px; font-size: 9px; margin-bottom: 5px; }
+  .bill-wrapper.paper-80mm .ms-meta-cell { min-height: auto; padding: 2px 4px; border-bottom: 1px solid var(--ms-blue-rule); }
+  .bill-wrapper.paper-80mm .ms-meta-cell:nth-child(2n) { border-right: 0; }
+  .bill-wrapper.paper-80mm .ms-meta-cell:nth-last-child(-n+2) { border-bottom: 0; }
+  .bill-wrapper.paper-80mm .ms-meta-val { font-size: 9.5px; min-height: auto; }
+  .bill-wrapper.paper-80mm .ms-words-strip { font-size: 9px; padding: 3px 0; }
+  .bill-wrapper.paper-80mm .ack-top-row { display: block; }
+  .bill-wrapper.paper-80mm .staff-sig-grid { display: none; }
+  .bill-wrapper.paper-80mm .return-notice-side { margin: 4px 0; padding-top: 4px; border-top: 1px dashed #94a3b8; }
+  .bill-wrapper.paper-80mm .bottom-sig-grid { grid-template-columns: 1fr; gap: 6px; font-size: 9.5px; }
+  .bill-wrapper.paper-80mm .ms-address-pill { border-radius: 6px; border-width: 1px; font-size: 9px; padding: 3px 5px; }
+  .bill-wrapper.paper-80mm .ms-address-ar { font-size: 9.5px; }
+  .bill-wrapper.paper-80mm .ms-address-en { font-size: 8.5px; }
+
+  .thermal-head {
+    display: flex;
+    justify-content: space-between;
+    border-bottom: 1.5px solid var(--ms-blue);
+    padding: 3px 0;
+    font-weight: 800;
+    font-size: 9.5px;
+    color: var(--ms-blue);
+  }
+  .thermal-item {
+    border-bottom: 1px dotted #cbd5e1;
+    padding: 4px 0;
+    break-inside: avoid;
+  }
+  .thermal-item-title { font-weight: 700; font-size: 10.5px; color: #0f172a; }
+  .thermal-item-meta { font-size: 9px; color: #475569; }
+  .thermal-item-nums { display: flex; justify-content: space-between; font-size: 10px; font-weight: 700; margin-top: 2px; color: #0f172a; }
+  .thermal-totals {
+    border-top: 1.5px solid var(--ms-blue);
+    border-bottom: 1.5px solid var(--ms-blue);
+    margin-top: 4px;
+    padding: 3px 0;
+    font-size: 10px;
+  }
+  .thermal-tot-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 1.5px 0;
+    color: var(--ms-blue);
+    font-weight: 700;
+  }
+  .thermal-tot-row.net {
+    font-size: 12px;
+    font-weight: 900;
+    border-top: 1px solid var(--ms-blue);
+    margin-top: 2px;
+    padding-top: 3px;
+  }
+  .thermal-tot-row span:last-child { color: #0f172a; }
 
   @media print {
-    body { margin: 0 !important; background: #fff !important; }
-    .bill-wrapper.paper-a4 { max-width: none !important; width: 100% !important; }
-    .bill-wrapper.paper-a4 .sheet {
-      border: 2px solid #133e87;
-      border-radius: 6px;
-      padding: 10px 12px;
+    html, body {
+      margin: 0 !important;
+      padding: 0 !important;
+      background: #fff !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
     }
-    .bill-wrapper.paper-80mm { width: 74mm !important; max-width: 74mm !important; margin: 0 !important; }
-    .bill-wrapper.paper-80mm .sheet { border: 0 !important; padding: 0 !important; }
+    .bill-wrapper.paper-a4 {
+      max-width: none !important;
+      width: 100% !important;
+      margin: 0 !important;
+    }
+    .bill-wrapper.paper-a4 .sheet {
+      padding: 0 !important;
+      border: 0 !important;
+    }
+    .bill-wrapper.paper-80mm {
+      width: 74mm !important;
+      max-width: 74mm !important;
+      margin: 0 !important;
+    }
+    .bill-wrapper.paper-80mm .sheet {
+      border: 0 !important;
+      padding: 0 !important;
+    }
   }
 </style>
 
 <div id="printable-bill-wrapper" class="bill-wrapper {% if print_format == '80mm' %}paper-80mm{% else %}paper-a4{% endif %}">
   <div class="sheet">
-    <!-- Header -->
+    <!-- 1. Classic Bilingual Header -->
     <div class="ms-header">
       <div class="ms-brand-left">{{ store_settings.store_name|default:"MARINA SHOES" }}</div>
       <div class="ms-brand-center">
@@ -562,13 +693,19 @@
       <div class="ms-phones">
         {% if store_settings.phone %}
         <div class="ms-phone-row">
-          <span class="ms-phone-icon">&#9742;</span>
+          <svg class="ms-phone-svg" viewBox="0 0 24 24" fill="none" stroke="#0b2b8c" stroke-width="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <path d="M8.5 7.5l2 2-1.2 1.2a7 7 0 0 0 4 4l1.2-1.2 2 2-.8 1.6c-.4.7-1.2 1-2 .8a10 10 0 0 1-7.6-7.6c-.2-.8.1-1.6.8-2z" fill="#0b2b8c" stroke="none"></path>
+          </svg>
           <span class="ltr-num">{{ store_settings.phone }}</span>
         </div>
         {% endif %}
         {% if store_settings.secondary_phone %}
         <div class="ms-phone-row">
-          <span class="ms-phone-icon">&#9742;</span>
+          <svg class="ms-phone-svg" viewBox="0 0 24 24" fill="none" stroke="#0b2b8c" stroke-width="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <path d="M8.5 7.5l2 2-1.2 1.2a7 7 0 0 0 4 4l1.2-1.2 2 2-.8 1.6c-.4.7-1.2 1-2 .8a10 10 0 0 1-7.6-7.6c-.2-.8.1-1.6.8-2z" fill="#0b2b8c" stroke="none"></path>
+          </svg>
           <span class="ltr-num">{{ store_settings.secondary_phone }}</span>
         </div>
         {% endif %}
@@ -580,7 +717,7 @@
 
     <div class="ms-double-rule"></div>
 
-    <!-- Invoice Number / Title / Date -->
+    <!-- 2. Invoice No. / INVOICE / Date -->
     <div class="ms-title-row">
       <div class="ms-pill-field">
         <span class="ms-pill-label">INVOICE NO.</span>
@@ -590,9 +727,11 @@
         <div class="ms-inv-heading">INVOICE</div>
         <div class="ms-inv-type-pill">
           {% if invoice.invoice_type == 'CASH' %}
-            CASH INVOICE &middot; <span class="ar-text">فاتورة نقدية</span>
+            <span>CASH INVOICE</span>
+            <span class="ar-text">نقداً</span>
           {% else %}
-            CREDIT INVOICE &middot; <span class="ar-text">فاتورة آجلة</span>
+            <span>CREDIT INVOICE</span>
+            <span class="ar-text">آجل</span>
           {% endif %}
         </div>
       </div>
@@ -602,32 +741,32 @@
       </div>
     </div>
 
-    <!-- Customer Details -->
+    <!-- 3. Customer Details Rounded Box -->
     <div class="ms-cust-box">
       <div class="ms-cust-line">
-        <span class="ms-lbl-en">Customer :</span>
-        <span class="ms-val">{{ invoice.customer.name }}</span>
-        <span class="ms-lbl-ar ar-text">السيد / السادة :</span>
+        <span class="ms-lbl">Customer :</span>
+        <span class="ms-val" dir="auto" style="unicode-bidi: isolate;">{{ invoice.customer.name }}</span>
+        <span class="ms-lbl ar-text">السيد / السادة :</span>
       </div>
       <div class="ms-cust-split">
         <div class="ms-bilingual-pair">
-          <span class="ms-lbl-en">Tel. :</span>
-          <span class="ms-val ltr-num">{{ invoice.customer.phone|default:"—" }}</span>
-          <span class="ms-lbl-ar ar-text">تلفون :</span>
+          <span class="ms-lbl">Tel. :</span>
+          <span class="ms-val ltr-num">{{ invoice.customer.phone|default:"" }}</span>
+          <span class="ms-lbl ar-text">تلفون :</span>
         </div>
         <div class="ms-bilingual-pair">
-          <span class="ms-lbl-en">Address :</span>
-          <span class="ms-val">{{ invoice.billing_address|default:invoice.customer.address|default:"—" }}{% if invoice.customer.city %} ({{ invoice.customer.city }}){% endif %}</span>
-          <span class="ms-lbl-ar ar-text">العنوان :</span>
+          <span class="ms-lbl">Address :</span>
+          <span class="ms-val">{{ invoice.billing_address|default:invoice.customer.address|default:"" }}{% if invoice.customer.city %} ({{ invoice.customer.city }}){% endif %}</span>
+          <span class="ms-lbl ar-text">العنوان :</span>
         </div>
       </div>
     </div>
 
-    <!-- Optional Cust No / Salesman / Payment Terms / L.P.O. No. -->
+    <!-- 4. Cust. No / Sales Man ID / Payment Terms / L.P.O. No. -->
     <div class="ms-meta-strip">
       <div class="ms-meta-cell">
-        <div class="ms-meta-head"><span>Cust. No</span><span class="ar-text">رقم العميل</span></div>
-        <div class="ms-meta-val ltr-num">{{ invoice.customer.customer_code|default:"—" }}</div>
+        <div class="ms-meta-head"><span>Cust. No.</span><span class="ar-text">رقم العميل</span></div>
+        <div class="ms-meta-val ltr-num">{{ invoice.customer.customer_code|default:"" }}</div>
       </div>
       <div class="ms-meta-cell">
         <div class="ms-meta-head"><span>Sales Man ID</span><span class="ar-text">المندوب</span></div>
@@ -639,103 +778,154 @@
       </div>
       <div class="ms-meta-cell">
         <div class="ms-meta-head"><span>L.P.O. No.</span><span class="ar-text">رقم طلب الشراء</span></div>
-        <div class="ms-meta-val ltr-num">{{ invoice.lpo_number|default:"—" }}</div>
+        <div class="ms-meta-val ltr-num">{{ invoice.lpo_number|default:"" }}</div>
       </div>
     </div>
 
-    <!-- A4 Tabular Layout -->
-    <table class="items a4-only">
-      <thead>
-        <tr>
-          <th rowspan="2" style="width: 44px;">
-            <span class="th-bi">S. No</span>
-            <span class="th-bi ar-text">مسلسل</span>
-          </th>
-          <th class="left" rowspan="2">
-            <span class="th-bi">Description</span>
-            <span class="th-bi ar-text">التفاصيل</span>
-          </th>
-          <th rowspan="2" style="width: 90px;">
-            <span class="th-bi">Item Ref.</span>
-            <span class="th-bi ar-text">رقم الصنف</span>
-          </th>
-          <th rowspan="2" style="width: 58px;">
-            <span class="th-bi">Qty.</span>
-            <span class="th-bi ar-text">الكمية</span>
-          </th>
-          <th rowspan="2" style="width: 58px;">
-            <span class="th-bi">Dozen</span>
-            <span class="th-bi ar-text">درزن</span>
-          </th>
-          <th colspan="2">
-            <span>Unit Price</span> <span class="ar-text">سعر الوحدة</span>
-          </th>
-          <th rowspan="2" style="width: 68px;">
-            <span class="th-bi">Disc. %</span>
-            <span class="th-bi ar-text">الخصم %</span>
-          </th>
-          <th colspan="2">
-            <span>Ext. Price</span> <span class="ar-text">الإجمالي</span>
-          </th>
-        </tr>
-        <tr>
-          {% if BILL_BIDI %}
-          <th class="fils-col">Fils</th>
-          <th class="kd-col">K.D.</th>
-          <th class="fils-col">Fils</th>
-          <th class="kd-col">K.D.</th>
-          {% else %}
-          <th class="kd-col">K.D.</th>
-          <th class="fils-col">Fils</th>
-          <th class="kd-col">K.D.</th>
-          <th class="fils-col">Fils</th>
-          {% endif %}
-        </tr>
-      </thead>
-      <tbody>
-        {% for it in invoice.items.all %}
-        <tr>
-          <td class="center" style="font-weight: 700;">{{ forloop.counter }}</td>
-          <td>{{ it.description|default:it.variant.product.description }}</td>
-          <td class="center" style="font-family: monospace; font-weight: 700;">{{ it.model_no|default:it.variant.product.style_code|default:it.variant.sku }}</td>
-          <td class="num">{{ it.pair_quantity }}</td>
-          <td class="num" style="font-weight: 700;">{{ it.quantity }}</td>
-          {% if BILL_BIDI %}
-          <td class="center">{{ it.unit_price_kd_parts.1 }}</td>
-          <td class="num">{{ it.unit_price_kd_parts.0 }}</td>
-          {% else %}
-          <td class="num">{{ it.unit_price_kd_parts.0 }}</td>
-          <td class="center">{{ it.unit_price_kd_parts.1 }}</td>
-          {% endif %}
-          <td class="center">
-            {% if it.effective_item_discount > 0 %}
-              {{ it.effective_discount_percent }}%
-              <div style="font-size: 9.5px; color: #475569;">(-{{ it.effective_item_discount }})</div>
-            {% else %}
-              0%
-            {% endif %}
-          </td>
-          {% if BILL_BIDI %}
-          <td class="center" style="font-weight: 700;">{{ it.item_net_total_kd_parts.1 }}</td>
-          <td class="num" style="font-weight: 700;">{{ it.item_net_total_kd_parts.0 }}</td>
-          {% else %}
-          <td class="num" style="font-weight: 700;">{{ it.item_net_total_kd_parts.0 }}</td>
-          <td class="center" style="font-weight: 700;">{{ it.item_net_total_kd_parts.1 }}</td>
-          {% endif %}
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+    <!-- 5A. A4 Unified Items + Totals Grid (Exact Column Alignment with Image) -->
+    <div class="ms-grid-shell a4-only">
+      <table class="items" id="ms-items-table">
+        <colgroup>
+          <col class="c-sno" />
+          <col class="c-desc" />
+          <col class="c-ref" />
+          <col class="c-qty" />
+          <col class="c-doz" />
+          <col class="c-ukd" />
+          <col class="c-ufils" />
+          <col class="c-disc" />
+          <col class="c-ekd" />
+          <col class="c-efils" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th rowspan="2">
+              <span class="th-bi">S. No</span>
+              <span class="th-bi ar-text">مسلسل</span>
+            </th>
+            <th rowspan="2">
+              <span class="th-bi">Description</span>
+              <span class="th-bi ar-text">التفاصيل</span>
+            </th>
+            <th rowspan="2">
+              <span class="th-bi">Item Ref.</span>
+              <span class="th-bi ar-text">رقم الصنف</span>
+            </th>
+            <th rowspan="2">
+              <span class="th-bi">Qty.</span>
+              <span class="th-bi ar-text">الكمية</span>
+            </th>
+            <th rowspan="2">
+              <span class="th-bi">Dozen</span>
+              <span class="th-bi ar-text">درزن</span>
+            </th>
+            <th colspan="2">
+              <span class="th-bi">Unit Price</span>
+              <span class="th-bi ar-text">سعر الوحدة</span>
+            </th>
+            <th rowspan="2">
+              <span class="th-bi">Disc. %</span>
+              <span class="th-bi ar-text">الخصم %</span>
+            </th>
+            <th colspan="2">
+              <span class="th-bi">Ext. Price</span>
+              <span class="th-bi ar-text">الإجمالي</span>
+            </th>
+          </tr>
+          <tr class="sub-head">
+            <th>K.D.</th>
+            <th class="u-fils">Fils</th>
+            <th>K.D.</th>
+            <th>Fils</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for it in invoice.items.all %}
+          <tr class="item-row">
+            <td class="center" style="font-weight: 700;">{{ forloop.counter }}</td>
+            <td><span dir="auto" style="unicode-bidi: isolate;">{{ it.description|default:it.variant.product.description }}</span></td>
+            <td class="center" style="font-family: monospace; font-weight: 700;">{{ it.model_no|default:it.variant.product.style_code|default:it.variant.sku }}</td>
+            <td class="center">{{ it.pair_quantity }}</td>
+            <td class="center" style="font-weight: 800;">{{ it.quantity }}</td>
+            <td class="num">{{ it.unit_price_kd_parts.0 }}</td>
+            <td class="center">{{ it.unit_price_kd_parts.1 }}</td>
+            <td class="center">
+              {% if it.effective_item_discount > 0 %}
+                {{ it.effective_discount_percent }}%
+                <span class="disc-sub">(-{{ it.effective_item_discount }})</span>
+              {% else %}
+                —
+              {% endif %}
+            </td>
+            <td class="num" style="font-weight: 800;">{{ it.item_net_total_kd_parts.0 }}</td>
+            <td class="center" style="font-weight: 800;">{{ it.item_net_total_kd_parts.1 }}</td>
+          </tr>
+          {% endfor %}
 
-    <!-- 80mm Thermal Receipt Item Layout -->
+          <!-- Continuous vertical column spacer for classic full-height Marina Shoes bill -->
+          <tr class="ms-filler-row" id="ms-filler-row" data-item-count="{{ invoice.items.all|length }}">
+            <td></td><td></td><td></td><td></td><td></td>
+            <td></td><td></td><td></td><td></td><td></td>
+          </tr>
+
+          <!-- 4 Aligned Totals Rows -->
+          <tr class="tot-row tot-first">
+            <td colspan="7">
+              <div class="tot-label-flex">
+                <span>Total Amount</span>
+                <span class="ar-text">المبلغ الإجمالي</span>
+              </div>
+            </td>
+            <td></td>
+            <td class="tot-num">{{ invoice.subtotal_kd_parts.0 }}</td>
+            <td class="tot-fils">{{ invoice.subtotal_kd_parts.1 }}</td>
+          </tr>
+          <tr class="tot-row">
+            <td colspan="7">
+              <div class="tot-label-flex">
+                <span>Total Item Disc.</span>
+                <span class="ar-text">خصم الصنف</span>
+              </div>
+            </td>
+            <td></td>
+            <td class="tot-num">{{ invoice.total_item_discount_kd_parts.0 }}</td>
+            <td class="tot-fils">{{ invoice.total_item_discount_kd_parts.1 }}</td>
+          </tr>
+          <tr class="tot-row">
+            <td colspan="7">
+              <div class="tot-label-flex">
+                <span>Invoice Disc.</span>
+                <span class="ar-text">خصم الفاتورة</span>
+              </div>
+            </td>
+            <td></td>
+            <td class="tot-num">{{ invoice.invoice_discount_kd_parts.0 }}</td>
+            <td class="tot-fils">{{ invoice.invoice_discount_kd_parts.1 }}</td>
+          </tr>
+          <tr class="tot-row tot-net">
+            <td colspan="7">
+              <div class="tot-label-flex">
+                <span>Net.</span>
+                <span class="ar-text">الصافي</span>
+              </div>
+            </td>
+            <td></td>
+            <td class="tot-num">{{ invoice.grand_total_kd_parts.0 }}</td>
+            <td class="tot-fils">{{ invoice.grand_total_kd_parts.1 }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 5B. 80mm Thermal Receipt Items & Totals -->
     <div class="thermal-only">
-      <div style="border-bottom: 1px solid #0f172a; padding-bottom: 3px; font-weight: 700; display: flex; justify-content: space-between; font-size: 10px;">
+      <div class="thermal-head">
         <span>{% trans "DESCRIPTION / REF" %}</span>
         <span>{% trans "TOTAL (KD)" %}</span>
       </div>
       {% for it in invoice.items.all %}
       <div class="thermal-item">
-        <div class="thermal-item-title">{{ forloop.counter }}. {{ it.description|default:it.variant.product.description }}</div>
+        <div class="thermal-item-title">{{ forloop.counter }}. <span dir="auto" style="unicode-bidi: isolate;">{{ it.description|default:it.variant.product.description }}</span></div>
         <div class="thermal-item-meta">
           {% trans "Ref:" %} {{ it.model_no|default:it.variant.product.style_code|default:it.variant.sku }}
           {% if it.effective_item_discount > 0 %} &middot; {% trans "Disc:" %} {{ it.effective_discount_percent }}% (-{{ it.effective_item_discount }}){% endif %}
@@ -746,143 +936,66 @@
         </div>
       </div>
       {% endfor %}
-    </div>
-
-    <!-- 4-Row Bilingual Totals -->
-    <div class="ms-totals-wrap">
-      <table class="ms-totals-table">
-        <tr>
-          <td class="tot-label-cell">
-            <div class="tot-label-flex">
-              <span>Total Amount</span>
-              <span class="ar-text">المبلغ الإجمالي</span>
-            </div>
-          </td>
-          {% if BILL_BIDI %}
-          <td class="center fils-col" style="font-weight: 700;">{{ invoice.subtotal_kd_parts.1 }}</td>
-          <td class="num kd-col" style="font-weight: 700;">{{ invoice.subtotal_kd_parts.0 }}</td>
-          {% else %}
-          <td class="num kd-col" style="font-weight: 700;">{{ invoice.subtotal_kd_parts.0 }}</td>
-          <td class="center fils-col" style="font-weight: 700;">{{ invoice.subtotal_kd_parts.1 }}</td>
-          {% endif %}
-        </tr>
-        <tr>
-          <td class="tot-label-cell">
-            <div class="tot-label-flex">
-              <span>Total Item Disc.</span>
-              <span class="ar-text">خصم الصنف</span>
-            </div>
-          </td>
-          {% if BILL_BIDI %}
-          <td class="center fils-col">{{ invoice.total_item_discount_kd_parts.1 }}</td>
-          <td class="num kd-col">{{ invoice.total_item_discount_kd_parts.0 }}</td>
-          {% else %}
-          <td class="num kd-col">{{ invoice.total_item_discount_kd_parts.0 }}</td>
-          <td class="center fils-col">{{ invoice.total_item_discount_kd_parts.1 }}</td>
-          {% endif %}
-        </tr>
-        <tr>
-          <td class="tot-label-cell">
-            <div class="tot-label-flex">
-              <span>Invoice Disc.</span>
-              <span class="ar-text">خصم الفاتورة</span>
-            </div>
-          </td>
-          {% if BILL_BIDI %}
-          <td class="center fils-col">{{ invoice.invoice_discount_kd_parts.1 }}</td>
-          <td class="num kd-col">{{ invoice.invoice_discount_kd_parts.0 }}</td>
-          {% else %}
-          <td class="num kd-col">{{ invoice.invoice_discount_kd_parts.0 }}</td>
-          <td class="center fils-col">{{ invoice.invoice_discount_kd_parts.1 }}</td>
-          {% endif %}
-        </tr>
-        <tr class="net-row">
-          <td>
-            <div class="tot-label-flex">
-              <span>Net.</span>
-              <span class="ar-text">الصافي</span>
-            </div>
-          </td>
-          {% if BILL_BIDI %}
-          <th class="center fils-col">{{ invoice.grand_total_kd_parts.1 }}</th>
-          <th class="num kd-col">{{ invoice.grand_total_kd_parts.0 }}</th>
-          {% else %}
-          <th class="num kd-col">{{ invoice.grand_total_kd_parts.0 }}</th>
-          <th class="center fils-col">{{ invoice.grand_total_kd_parts.1 }}</th>
-          {% endif %}
-        </tr>
-      </table>
-    </div>
-
-    <!-- Amount in Words & Payment Balance -->
-    <div class="summary-extra">
-      <div class="words-box">
-        <div class="words-label">{% trans "Amount in Words" %}</div>
-        <div class="words-text">{{ invoice.amount_in_words }}</div>
-        <div class="pay-info">
-          <strong>{% trans "Payment Info:" %}</strong> {{ invoice.get_invoice_type_display }}
-          {% if invoice.invoice_type == 'CREDIT' %} &middot; <strong>{% trans "Due Date:" %}</strong> <span class="ltr-num">{{ invoice.due_date|date:"Y-m-d" }}</span>{% endif %}
-          {% for alloc in invoice.payment_allocations.all %}
-            {% if not alloc.payment.is_reversed %}
-              &middot; {{ alloc.payment.get_payment_mode_display }} ({{ store_settings.currency_symbol|default:"KD" }} {{ alloc.amount }}{% if alloc.payment.reference_no %} #{{ alloc.payment.reference_no }}{% endif %})
-            {% endif %}
-          {% endfor %}
-        </div>
-        {% if invoice.notes %}
-        <div style="margin-top: 4px; font-size: 10.5px; color: #334155;"><strong>{% trans "Notes:" %}</strong> {{ invoice.notes }}</div>
+      <div class="thermal-totals">
+        <div class="thermal-tot-row"><span>Total Amount / <span class="ar-text">المبلغ الإجمالي</span></span><span class="ltr-num">{{ invoice.subtotal }}</span></div>
+        {% if invoice.total_item_discount > 0 %}
+        <div class="thermal-tot-row"><span>Total Item Disc. / <span class="ar-text">خصم الصنف</span></span><span class="ltr-num">-{{ invoice.total_item_discount }}</span></div>
         {% endif %}
+        {% if invoice.invoice_discount > 0 %}
+        <div class="thermal-tot-row"><span>Invoice Disc. / <span class="ar-text">خصم الفاتورة</span></span><span class="ltr-num">-{{ invoice.invoice_discount }}</span></div>
+        {% endif %}
+        <div class="thermal-tot-row net"><span>Net. / <span class="ar-text">الصافي</span></span><span class="ltr-num">{{ store_settings.currency_symbol|default:"KD" }} {{ invoice.grand_total }}</span></div>
       </div>
-      <table class="pay-mini">
-        <tr>
-          <th>{% trans "Net Total" %}</th>
-          <td class="num" style="font-weight: 800;">{{ store_settings.currency_symbol|default:"KD" }} {{ invoice.grand_total }}</td>
-        </tr>
-        <tr>
-          <td>{% trans "Amount Paid" %}</td>
-          <td class="num">{{ store_settings.currency_symbol|default:"KD" }} {{ invoice.amount_paid }}</td>
-        </tr>
-        <tr>
-          <th>{% trans "Balance Due" %}</th>
-          <th class="num">{{ store_settings.currency_symbol|default:"KD" }} {{ invoice.balance_due }}</th>
-        </tr>
-      </table>
     </div>
 
-    <!-- Footer: Return Notice, Staff & Receiver Signatures -->
-    <div class="ack-box">
-      {% if store_settings.return_notice or store_settings.return_notice_ar %}
-      <div class="return-notice-row">
-        <span class="return-notice-en">{{ store_settings.return_notice }}</span>
-        <span class="return-notice-ar ar-text">{{ store_settings.return_notice_ar }}</span>
-      </div>
-      {% endif %}
-      {% if store_settings.invoice_terms %}
-      <p class="ack-terms-note">{{ store_settings.invoice_terms }}</p>
-      {% endif %}
+    <!-- Slim Amount in Words & Payment Summary -->
+    <div class="ms-words-strip">
+      <span><strong>{% trans "Amount in Words:" %}</strong> {{ invoice.amount_in_words }}</span>
+      <span class="ltr-num" style="display: inline-flex; flex-wrap: wrap; gap: 2px 6px;">
+        <span style="white-space: nowrap;"><strong>{% trans "Paid:" %}</strong> {{ store_settings.currency_symbol|default:"KD" }} {{ invoice.amount_paid }}</span>
+        <span style="white-space: nowrap;">| <strong>{% trans "Balance Due:" %}</strong> {{ store_settings.currency_symbol|default:"KD" }} {{ invoice.balance_due }}</span>
+        {% if invoice.invoice_type == 'CREDIT' %}
+        <span style="white-space: nowrap;">| <strong>{% trans "Due:" %}</strong> {{ invoice.due_date|date:"Y-m-d" }}</span>
+        {% endif %}
+      </span>
+    </div>
+    {% if invoice.notes %}
+    <div style="font-size: 9.5px; color: #334155; padding: 2px 4px 0;"><strong>{% trans "Notes:" %}</strong> {{ invoice.notes }}</div>
+    {% endif %}
 
-      <div class="staff-sig-grid">
-        <div class="staff-sig-item">
-          <div class="staff-sig-title"><span>Accountant</span><span class="ar-text">المحاسب</span></div>
-          <div class="staff-sig-line"></div>
+    <!-- 6. Staff Signatures, Return Notice & Receiver Sign-Off -->
+    <div class="ack-box">
+      <div class="ack-top-row">
+        <div class="staff-sig-grid">
+          <div class="staff-sig-item">
+            <div class="staff-sig-title"><span>Accountant</span><span class="ar-text">المحاسب</span></div>
+            <div class="staff-sig-line"></div>
+          </div>
+          <div class="staff-sig-item">
+            <div class="staff-sig-title"><span>Saler</span><span class="ar-text">البائع</span></div>
+            <div class="staff-sig-line">{{ invoice.salesman_name|default:invoice.created_by.get_full_name|default:invoice.created_by.username }}</div>
+          </div>
+          <div class="staff-sig-item">
+            <div class="staff-sig-title"><span>Store Keeper</span><span class="ar-text">أمين المخازن</span></div>
+            <div class="staff-sig-line"></div>
+          </div>
+          <div class="staff-sig-item">
+            <div class="staff-sig-title"><span>Delivery</span><span class="ar-text">المستلم</span></div>
+            <div class="staff-sig-line"></div>
+          </div>
         </div>
-        <div class="staff-sig-item">
-          <div class="staff-sig-title"><span>Saler</span><span class="ar-text">البائع</span></div>
-          <div class="staff-sig-line">{{ invoice.salesman_name|default:invoice.created_by.get_full_name|default:invoice.created_by.username }}</div>
+        {% if store_settings.return_notice or store_settings.return_notice_ar %}
+        <div class="return-notice-side">
+          {% if store_settings.return_notice_ar %}<div class="return-notice-ar ar-text">{{ store_settings.return_notice_ar }}</div>{% endif %}
+          {% if store_settings.return_notice %}<div class="return-notice-en">{{ store_settings.return_notice }}</div>{% endif %}
         </div>
-        <div class="staff-sig-item">
-          <div class="staff-sig-title"><span>Store Keeper</span><span class="ar-text">أمين المخازن</span></div>
-          <div class="staff-sig-line"></div>
-        </div>
-        <div class="staff-sig-item">
-          <div class="staff-sig-title"><span>Delivery</span><span class="ar-text">المستلم</span></div>
-          <div class="staff-sig-line"></div>
-        </div>
+        {% endif %}
       </div>
 
       <div class="bottom-sig-grid">
         <div class="bottom-sig-row">
           <span class="sig-label">Signature</span>
-          <span class="sig-val">
+          <span class="sig-dots">
             {% if invoice.customer_signature %}
             <img src="{{ invoice.customer_signature }}" alt="Customer Signature" class="sig-img" />
             {% endif %}
@@ -891,12 +1004,17 @@
         </div>
         <div class="bottom-sig-row">
           <span class="sig-label">Receiver Name</span>
-          <span class="sig-val">{{ invoice.received_by }}</span>
+          <span class="sig-dots">{{ invoice.received_by }}</span>
           <span class="sig-label ar-text">اسم المستلم</span>
         </div>
       </div>
+
+      {% if store_settings.invoice_terms %}
+      <p class="ack-terms-note">{{ store_settings.invoice_terms }}</p>
+      {% endif %}
     </div>
 
+    <!-- 7. Footer Address Pill Box -->
     {% if store_settings.address or store_settings.address_ar or store_settings.phone or store_settings.secondary_phone or store_settings.fax %}
     <div class="ms-address-pill">
       {% if store_settings.address_ar or store_settings.fax or store_settings.secondary_phone %}
@@ -919,18 +1037,34 @@
 </div>
 
 <script>
-  window.applyBillPrintFormat = function(fmt) {
-    const wrap = document.getElementById("printable-bill-wrapper");
-    const pageStyle = document.getElementById("bill-page-style");
-    if (!wrap || !pageStyle) return;
-    if (fmt === "80mm") {
-      wrap.classList.remove("paper-a4");
-      wrap.classList.add("paper-80mm");
-      pageStyle.textContent = "@page { size: 80mm auto; margin: 3mm; }";
-    } else {
-      wrap.classList.remove("paper-80mm");
-      wrap.classList.add("paper-a4");
-      pageStyle.textContent = "@page { size: A4; margin: 10mm; }";
+  (function() {
+    window.applyBillPrintFormat = function(fmt) {
+      const wrap = document.getElementById("printable-bill-wrapper");
+      const pageStyle = document.getElementById("bill-page-style");
+      if (!wrap || !pageStyle) return;
+      if (fmt === "80mm") {
+        wrap.classList.remove("paper-a4");
+        wrap.classList.add("paper-80mm");
+        pageStyle.textContent = "@page { size: 80mm auto; margin: 3mm; }";
+      } else {
+        wrap.classList.remove("paper-80mm");
+        wrap.classList.add("paper-a4");
+        pageStyle.textContent = "@page { size: A4; margin: 10mm; }";
+      }
+      try { localStorage.setItem("ms_print_format", fmt === "80mm" ? "80mm" : "a4"); } catch (e) {}
+    };
+
+    // Keep classic full-height bill body when item count is small (single A4 page)
+    const filler = document.getElementById("ms-filler-row");
+    if (filler) {
+      const count = parseInt(filler.dataset.itemCount || "0", 10);
+      const minRows = 16;
+      if (count < minRows) {
+        const px = Math.max((minRows - count) * 24, 24);
+        filler.style.height = px + "px";
+      } else {
+        filler.style.display = "none";
+      }
     }
-  };
+  })();
 </script>
