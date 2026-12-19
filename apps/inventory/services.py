@@ -1,5 +1,6 @@
 import csv
 import io
+import re
 from decimal import Decimal, InvalidOperation
 from zipfile import BadZipFile
 from django.core.exceptions import ValidationError
@@ -368,13 +369,106 @@ def record_stock_count(
     return sc
 
 
+_KNOWN_COLORS = (
+    "black/gray", "white/gray", "beige/red", "white/silver", "beige/blue", "gray/white",
+    "l-gray", "black", "white", "beige", "gray", "grey", "brown", "pink", "khaki",
+    "camel", "coffee", "blue", "navy", "red", "silver", "green", "yellow", "tan",
+    "gold", "purple", "orange", "maroon",
+)
+
+
+def _norm_header(raw) -> str:
+    text = str(raw or "").strip().lower()
+    text = re.sub(r"[\s/_-]+", " ", text)
+    return text.strip()
+
+
+def _clean_text(raw) -> str:
+    if raw is None:
+        return ""
+    return re.sub(r"\s+", " ", str(raw).strip())
+
+
+def _detect_gender_from_desc(desc: str) -> str:
+    low = f" {desc.lower()} "
+    if any(tok in low for tok in ("(w-", " w-", "women", "womens", "ladies", "lady")):
+        return Product.Gender.WOMEN
+    if any(tok in low for tok in ("(m-", " m-", "mens", "men ", " men", "man ")):
+        return Product.Gender.MEN
+    if any(tok in low for tok in ("baby", "kids", "kid ", "boy", "girl")):
+        return Product.Gender.KIDS
+    return Product.Gender.UNISEX
+
+
+def _detect_category_from_desc(desc: str) -> str:
+    low = desc.lower()
+    if "sketcher" in low:
+        return "Sketcher"
+    if "sport" in low or "spoer" in low:
+        return "Sports Shoes"
+    if "leather" in low:
+        return "Leather Shoes"
+    if "sandal" in low or "sandle" in low:
+        return "Sandals"
+    if "slipper" in low:
+        return "Slippers"
+    if "cheppal" in low or "chappal" in low:
+        return "Chappal / Plastic"
+    if "ballorin" in low or "ballerina" in low:
+        return "Ballerina"
+    if "winter" in low:
+        return "Winter Items"
+    if "boot" in low:
+        return "Boots"
+    if "p/s" in low:
+        return "Women P/S"
+    if "jumbo" in low:
+        return "Jumbo"
+    return "General"
+
+
+def _extract_color_from_desc(desc: str) -> str:
+    cleaned = desc.strip()
+    low = cleaned.lower()
+    for color in _KNOWN_COLORS:
+        if low.startswith(color) and (len(low) == len(color) or low[len(color)] in ("-", " ", "(")):
+            return color.title()
+    return ""
+
+
+def _parse_int_cell(val: str, default: int = 0) -> int:
+    if val in (None, ""):
+        return default
+    return int(round(float(val)))
+
+
+def _parse_money_cell(val: str) -> tuple[Decimal, bool]:
+    if val in (None, ""):
+        return Decimal("0.000"), True
+    return money_round(val), False
+
+
 @transaction.atomic
-def import_products_from_file(uploaded_file, user, location: StoreLocation | None = None, request=None) -> dict:
-    """Import products and variants from CSV or Excel (.xlsx). Optionally sets opening stock."""
+def import_products_from_file(
+    uploaded_file,
+    user,
+    location: StoreLocation | None = None,
+    request=None,
+    stock_mode: str = "add",
+) -> dict:
+    """
+    Import products & variants from CSV or Excel (.xlsx).
+
+    Supports BOTH:
+      1) Standard ERP template: Description, Model Number, Category, Pairs Per Carton, Gender, SKU, Barcode, Cost, Wholesale, Reorder Level, Carton, Pairs
+      2) Marina Shoes Store Stock Sheet: Article no, Carton / qty, Carton Per Dozen, Description, Cost price, selling price
+         (handles blank separator rows, trailing spaces, duplicate Article no with different colors/descriptions, and blank prices!)
+    """
     if uploaded_file.size > 5 * 1024 * 1024:
         raise ValidationError("Import file size cannot exceed 5 MB.")
     name = uploaded_file.name.lower()
-    rows: list[dict] = []
+    rows: list[tuple[int, dict]] = []
+    skipped_blank = 0
 
     if name.endswith(".csv"):
         try:
@@ -382,7 +476,11 @@ def import_products_from_file(uploaded_file, user, location: StoreLocation | Non
         except UnicodeDecodeError as exc:
             raise ValidationError("CSV file must be UTF-8 encoded.") from exc
         reader = csv.DictReader(io.StringIO(decoded))
-        rows = list(reader)
+        for idx, r in enumerate(reader, start=2):
+            if any(v is not None and str(v).strip() != "" for v in r.values()):
+                rows.append((idx, {_norm_header(k): _clean_text(v) for k, v in r.items()}))
+            else:
+                skipped_blank += 1
     elif name.endswith(".xlsx"):
         try:
             wb = openpyxl.load_workbook(uploaded_file, data_only=True)
@@ -392,53 +490,138 @@ def import_products_from_file(uploaded_file, user, location: StoreLocation | Non
         raw_rows = list(ws.iter_rows(values_only=True))
         if not raw_rows:
             raise ValidationError("Uploaded Excel file is empty.")
-        headers = [str(h or "").strip() for h in raw_rows[0]]
-        for r in raw_rows[1:]:
+
+        # Auto-detect the header row within the first 10 rows
+        header_idx = 0
+        header_markers = {"article no", "description", "product", "product name", "model number", "sku"}
+        for candidate_idx, r in enumerate(raw_rows[:10]):
+            normed = {_norm_header(c) for c in r if c is not None and str(c).strip() != ""}
+            if normed & header_markers:
+                header_idx = candidate_idx
+                break
+
+        headers = [_norm_header(h) for h in raw_rows[header_idx]]
+        for excel_row_num, r in enumerate(raw_rows[header_idx + 1 :], start=header_idx + 2):
             if any(cell is not None and str(cell).strip() != "" for cell in r):
-                rows.append({headers[i]: r[i] for i in range(len(headers)) if i < len(r)})
+                row_dict = {
+                    headers[i]: _clean_text(r[i])
+                    for i in range(len(headers))
+                    if headers[i] and i < len(r)
+                }
+                rows.append((excel_row_num, row_dict))
+            else:
+                skipped_blank += 1
     else:
         raise ValidationError("Unsupported file format. Upload .csv or .xlsx.")
 
+    if not rows:
+        raise ValidationError("No product rows found in the uploaded file.")
+
+    created_products = 0
     created_variants = 0
     updated_variants = 0
+    total_cartons_added = 0
+    total_pairs_added = 0
+    missing_price_count = 0
     loc = location or StoreLocation.get_default()
+    default_ppc = StoreSettings.get_settings().default_pairs_per_carton
 
-    for idx, r in enumerate(rows, start=2):
-        norm = {str(k).strip().lower(): ("" if v is None else str(v).strip()) for k, v in r.items()}
-        prod_desc = norm.get("description") or norm.get("product") or norm.get("product name")
-        cat_name = norm.get("category") or "General"
-        brand_name = norm.get("brand") or ""
-        size = norm.get("size") or ""
-        color = norm.get("color") or ""
+    for idx, norm in rows:
+        prod_desc = (
+            norm.get("description")
+            or norm.get("product")
+            or norm.get("product name")
+            or norm.get("details")
+            or ""
+        )
+        model_no = (
+            norm.get("article no")
+            or norm.get("article")
+            or norm.get("art no")
+            or norm.get("model number")
+            or norm.get("model no")
+            or norm.get("model")
+            or norm.get("style code")
+            or norm.get("item ref")
+            or ""
+        )
         sku = norm.get("sku") or ""
+        if not prod_desc and model_no:
+            prod_desc = model_no
         if not prod_desc:
+            # Skip stray note/empty rows that have neither Article no nor Description
+            if not any(norm.get(k) for k in ("carton qty", "carton", "cartons", "opening stock", "cost", "cost price", "selling price", "wholesale")):
+                skipped_blank += 1
+                continue
             raise ValidationError(f"Row {idx}: missing product description.")
 
-        default_ppc = StoreSettings.get_settings().default_pairs_per_carton
+        cat_name = norm.get("category") or _detect_category_from_desc(prod_desc)
+        brand_name = norm.get("brand") or ""
+        size = norm.get("size") or ""
+        color = norm.get("color") or _extract_color_from_desc(prod_desc)
+
         try:
-            cost = money_round(norm.get("cost") or norm.get("cost price") or "0")
-            wholesale = money_round(norm.get("wholesale") or norm.get("wholesale price") or norm.get("selling price") or "0")
-            units_per_degen = int(float(norm.get("units per degen") or norm.get("units/degen") or norm.get("pairs per carton") or default_ppc))
-            reorder = int(float(norm.get("reorder level") or norm.get("reorder") or 10))
-            opening = int(float(norm.get("carton") or norm.get("cartons") or norm.get("opening stock") or 0))
-            raw_pairs = norm.get("pairs") or norm.get("opening pairs")
-            opening_pairs = int(float(raw_pairs)) if raw_pairs not in (None, "") else None
+            raw_cost = norm.get("cost") or norm.get("cost price") or ""
+            raw_wholesale = (
+                norm.get("wholesale")
+                or norm.get("wholesale price")
+                or norm.get("selling price")
+                or norm.get("price")
+                or ""
+            )
+            cost, cost_blank = _parse_money_cell(raw_cost)
+            wholesale, sell_blank = _parse_money_cell(raw_wholesale)
+            if cost_blank and sell_blank:
+                missing_price_count += 1
+
+            raw_ppc = norm.get("units per degen") or norm.get("units degen") or norm.get("pairs per carton") or ""
+            raw_dozen = (
+                norm.get("carton per dozen")
+                or norm.get("dozens per carton")
+                or norm.get("dozen per carton")
+                or norm.get("dozen")
+                or norm.get("dozens")
+                or ""
+            )
+            if raw_ppc:
+                units_per_degen = _parse_int_cell(raw_ppc, default_ppc)
+            elif raw_dozen:
+                units_per_degen = max(_parse_int_cell(raw_dozen, 1) * 12, 12)
+            else:
+                units_per_degen = default_ppc
+
+            reorder = _parse_int_cell(norm.get("reorder level") or norm.get("reorder") or "", 10)
+            opening = _parse_int_cell(
+                norm.get("carton qty")
+                or norm.get("carton")
+                or norm.get("cartons")
+                or norm.get("opening stock")
+                or norm.get("qty")
+                or "",
+                0,
+            )
+            raw_pairs = norm.get("pairs") or norm.get("opening pairs") or ""
+            opening_pairs = _parse_int_cell(raw_pairs, 0) if raw_pairs != "" else None
         except (InvalidOperation, ValueError) as exc:
             raise ValidationError(f"Row {idx}: invalid numeric value ({exc}).") from exc
 
-        if any(p < Decimal("0.00") for p in (cost, wholesale)) or units_per_degen < 1 or reorder < 0 or opening < 0 or (opening_pairs is not None and opening_pairs < 0):
+        if (
+            any(p < Decimal("0.000") for p in (cost, wholesale))
+            or units_per_degen < 1
+            or reorder < 0
+            or opening < 0
+            or (opening_pairs is not None and opening_pairs < 0)
+        ):
             raise ValidationError(f"Row {idx}: prices, pairs per carton, reorder level, and opening stock cannot be invalid.")
 
-        gender_val = (norm.get("gender") or "UNISEX").upper()
-        if gender_val not in Product.Gender.values:
-            gender_val = Product.Gender.UNISEX
+        raw_gender = (norm.get("gender") or "").upper()
+        gender_val = raw_gender if raw_gender in Product.Gender.values else _detect_gender_from_desc(prod_desc)
 
-        model_no = norm.get("model number") or norm.get("model no") or norm.get("model") or norm.get("style code") or ""
         cat, _ = Category.objects.get_or_create(name=cat_name)
         brand = Brand.objects.get_or_create(name=brand_name)[0] if brand_name else None
-        product, _ = Product.objects.get_or_create(
-            description=prod_desc,
-            style_code=model_no,
+        product, prod_created = Product.objects.get_or_create(
+            description=prod_desc[:255],
+            style_code=model_no[:64],
             defaults={
                 "category": cat,
                 "brand": brand,
@@ -446,21 +629,42 @@ def import_products_from_file(uploaded_file, user, location: StoreLocation | Non
                 "gender": gender_val,
             },
         )
+        if prod_created:
+            created_products += 1
+        elif product.is_deleted:
+            product.is_deleted = False
+            product.deleted_at = None
+            product.units_per_degen = units_per_degen
+            product.save(update_fields=["is_deleted", "deleted_at", "units_per_degen", "updated_at"])
 
         barcode = norm.get("barcode") or None
 
-        existing = ProductVariant.all_objects.filter(sku=sku).first() if sku else None
+        existing = None
+        if sku:
+            existing = ProductVariant.all_objects.filter(sku=sku).first()
+        elif model_no:
+            existing = ProductVariant.all_objects.filter(
+                product=product,
+                color=color,
+                size=size,
+            ).first()
+
+        is_new_variant = False
         if existing:
             if existing.product.is_deleted:
                 existing.product.is_deleted = False
                 existing.product.deleted_at = None
                 existing.product.save(update_fields=["is_deleted", "deleted_at", "updated_at"])
-            existing.cost_price = cost
-            existing.wholesale_price = wholesale
+            # Do not wipe out existing prices if the uploaded Excel left price cells blank
+            if not cost_blank:
+                existing.cost_price = cost
+            if not sell_blank:
+                existing.wholesale_price = wholesale
             existing.reorder_level = reorder
             if barcode:
                 existing.barcode = barcode
             existing.is_deleted = False
+            existing.deleted_at = None
             existing.save()
             variant = existing
             updated_variants += 1
@@ -476,21 +680,54 @@ def import_products_from_file(uploaded_file, user, location: StoreLocation | Non
                 reorder_level=reorder,
             )
             created_variants += 1
+            is_new_variant = True
 
-        if opening > 0 or (opening_pairs or 0) > 0:
-            record_stock_movement(
-                variant=variant,
-                location=loc,
-                movement_type=StockMovement.MovementType.OPENING_STOCK,
-                quantity=opening,
-                pair_quantity=opening_pairs,
-                reference="IMPORT",
-                reason="Catalog import opening stock",
-                user=user,
-                request=request,
-            )
+        should_apply_stock = opening > 0 or (opening_pairs or 0) > 0
+        if should_apply_stock:
+            if stock_mode == "skip_existing_stock" and not is_new_variant:
+                continue
+            if stock_mode == "set" and not is_new_variant:
+                current_qty = variant.current_stock_at(loc)
+                delta = opening - current_qty
+                if delta != 0:
+                    record_stock_movement(
+                        variant=variant,
+                        location=loc,
+                        movement_type=StockMovement.MovementType.ADJUSTMENT,
+                        direction=StockMovement.Direction.IN if delta > 0 else StockMovement.Direction.OUT,
+                        quantity=abs(delta),
+                        reference="IMPORT-SYNC",
+                        reason="Excel stock sheet reconciliation",
+                        user=user,
+                        request=request,
+                    )
+                    if delta > 0:
+                        total_cartons_added += delta
+                        total_pairs_added += delta * variant.units_per_degen
+            else:
+                record_stock_movement(
+                    variant=variant,
+                    location=loc,
+                    movement_type=StockMovement.MovementType.OPENING_STOCK,
+                    quantity=opening,
+                    pair_quantity=opening_pairs,
+                    reference="IMPORT",
+                    reason="Catalog Excel import opening stock",
+                    user=user,
+                    request=request,
+                )
+                total_cartons_added += opening
+                total_pairs_added += opening_pairs if opening_pairs is not None else opening * variant.units_per_degen
 
-    return {"created": created_variants, "updated": updated_variants}
+    return {
+        "created": created_variants,
+        "updated": updated_variants,
+        "products_created": created_products,
+        "skipped_blank": skipped_blank,
+        "stock_cartons_added": total_cartons_added,
+        "stock_pairs_added": total_pairs_added,
+        "missing_price_count": missing_price_count,
+    }
 
 
 def get_low_stock_variants():

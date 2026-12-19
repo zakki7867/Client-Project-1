@@ -641,3 +641,156 @@ def test_long_invoice_pagination_long_description_and_draft_edit_metadata(client
     assert "Net 45 Days" in html
     assert "LPO-UPDATED" in html
     assert "no-print" in html
+
+
+@pytest.mark.django_db
+def test_store_excel_stock_import_customer_statement_and_fresh_reset(client, owner_user):
+    import io
+    import openpyxl
+    from datetime import date
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from django.core.management import call_command, CommandError
+    from apps.core.models import StoreSettings
+    from apps.inventory.models import StockMovement
+
+    client.force_login(owner_user)
+
+    # 1. Sample Excel template download matches client's 6-column format
+    tpl_resp = client.get(reverse("inventory:import_export") + "?template=xlsx")
+    assert tpl_resp.status_code == 200
+    assert "spreadsheetml" in tpl_resp["Content-Type"]
+
+    # 2. Upload client-style Excel file with blank rows, trailing spaces, duplicate Article no, blank prices
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Article no", "Carton / qty", "Carton Per Dozen", "Description", "Cost price", "selling price"])
+    ws.append(["621-1 ", 20, 1, " Black-(w-Sports shoes)", None, None])
+    ws.append(["621-1", 15, 1, "White(W-Sports Shoes)", None, None])
+    ws.append([None, None, None, None, None, None])  # blank separator row
+    ws.append(["621-11", 23, 2, "M-Sports Shoes", None, None])
+    ws.append(["XF6-15", 32, 3, "Plastics Mens Cheppal", 15.0, 22.5])
+    buf = io.BytesIO()
+    wb.save(buf)
+    upload = SimpleUploadedFile(
+        "store_stock.xlsx",
+        buf.getvalue(),
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+    resp_imp = client.post(reverse("inventory:import_export"), {"file": upload, "stock_mode": "add"})
+    assert resp_imp.status_code == 200
+    assert resp_imp.context["import_summary"]["created"] == 4
+    assert resp_imp.context["import_summary"]["skipped_blank"] == 1
+    assert resp_imp.context["import_summary"]["missing_price_count"] == 3
+    assert resp_imp.context["import_summary"]["stock_cartons_added"] == 90  # 20+15+23+32
+
+    black = ProductVariant.objects.get(product__style_code="621-1", color="Black")
+    white = ProductVariant.objects.get(product__style_code="621-1", color="White")
+    m_sport = ProductVariant.objects.get(product__style_code="621-11")
+    cheppal = ProductVariant.objects.get(product__style_code="XF6-15")
+    assert black.sku != white.sku
+    assert black.units_per_degen == 12 and black.current_stock == 20 and black.current_pairs == 240
+    assert white.units_per_degen == 12 and white.current_stock == 15 and white.current_pairs == 180
+    assert black.product.gender == Product.Gender.WOMEN and black.product.category.name == "Sports Shoes"
+    assert m_sport.units_per_degen == 24 and m_sport.current_stock == 23 and m_sport.current_pairs == 552
+    assert cheppal.units_per_degen == 36 and cheppal.current_stock == 32 and cheppal.current_pairs == 1152
+    assert cheppal.wholesale_price == Decimal("22.500")
+    assert cheppal.product.category.name == "Chappal / Plastic"
+
+    # Re-upload with skip_existing_stock does NOT double-count existing cartons
+    buf.seek(0)
+    upload2 = SimpleUploadedFile(
+        "store_stock.xlsx",
+        buf.getvalue(),
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    resp_reimp = client.post(
+        reverse("inventory:import_export"),
+        {"file": upload2, "stock_mode": "skip_existing_stock"},
+    )
+    assert resp_reimp.status_code == 200
+    assert resp_reimp.context["import_summary"]["created"] == 0
+    assert resp_reimp.context["import_summary"]["updated"] == 4
+    assert black.current_stock == 20
+
+    # 3. Customer Statement view, date filtering, print header, Excel & CSV export
+    cust = Customer.objects.create(
+        customer_code="CS-01",
+        name="Gulf Statement Co.",
+        phone="99112233",
+        opening_balance=Decimal("10.000"),
+    )
+    inv_old = create_invoice(
+        customer=cust,
+        invoice_type=Invoice.InvoiceType.CREDIT,
+        invoice_date=date(2026, 1, 10),
+        items_data=[{"variant": cheppal, "quantity": 2}],  # 45.000
+        user=owner_user,
+        issue_now=True,
+    )
+    inv_new = create_invoice(
+        customer=cust,
+        invoice_type=Invoice.InvoiceType.CREDIT,
+        invoice_date=date(2026, 2, 10),
+        items_data=[{"variant": cheppal, "quantity": 4}],  # 90.000
+        user=owner_user,
+        issue_now=True,
+    )
+    record_customer_payment(
+        customer=cust,
+        invoice=inv_new,
+        amount=Decimal("30.000"),
+        payment_mode="CASH",
+        payment_date=date(2026, 2, 15),
+        user=owner_user,
+    )
+    stmt_resp = client.get(
+        reverse("customers:customer_statement"),
+        {"customer": cust.pk, "date_from": "2026-02-01", "date_to": "2026-02-28"},
+    )
+    assert stmt_resp.status_code == 200
+    stmt_html = stmt_resp.content.decode()
+    assert "STATEMENT OF ACCOUNT" in stmt_html
+    assert "كشف حساب عميل" in stmt_html
+    assert "Gulf Statement Co." in stmt_html
+    assert inv_new.invoice_number in stmt_html
+    assert inv_old.invoice_number not in stmt_html  # rolled into opening balance!
+    assert stmt_resp.context["period_opening"] == Decimal("55.000")  # 10 + 45
+    assert stmt_resp.context["total_debit"] == Decimal("90.000")
+    assert stmt_resp.context["total_credit"] == Decimal("30.000")
+    assert stmt_resp.context["closing_balance"] == Decimal("115.000")
+
+    xlsx_resp = client.get(
+        reverse("customers:customer_statement"),
+        {"customer": cust.pk, "date_from": "2026-02-01", "date_to": "2026-02-28", "export": "xlsx"},
+    )
+    assert xlsx_resp.status_code == 200 and "spreadsheetml" in xlsx_resp["Content-Type"]
+    csv_resp = client.get(
+        reverse("customers:customer_statement"),
+        {"customer": cust.pk, "export": "csv"},
+    )
+    assert csv_resp.status_code == 200 and "text/csv" in csv_resp["Content-Type"]
+
+    # 4. Bill footer matches NEW uploaded image (no fax 22495391 when fax is blank)
+    store = StoreSettings.get_settings()
+    store.fax = ""
+    store.save()
+    print_resp = client.get(reverse("invoicing:invoice_print", args=[inv_new.pk]))
+    assert print_resp.status_code == 200
+    p_html = print_resp.content.decode()
+    assert "Kuwait - Al-Jazaer Street - Al-Hamidi Bldg. - 99768427" in p_html
+    assert "الكويت - شارع الجزائر - عمارة الحميدي" in p_html
+    assert "22495391" not in p_html
+
+    # 5. reset_fresh_data refuses without --yes, then cleanly wipes all data while keeping users
+    with pytest.raises(CommandError):
+        call_command("reset_fresh_data")
+    call_command("reset_fresh_data", "--yes")
+    assert Product.all_objects.count() == 0
+    assert ProductVariant.all_objects.count() == 0
+    assert StockMovement.objects.count() == 0
+    assert Customer.all_objects.count() == 0
+    assert Invoice.objects.count() == 0
+    assert StoreSettings.get_settings().fax == ""
+    assert StoreSettings.get_settings().phone == "99768427"
+    assert owner_user.__class__.objects.filter(pk=owner_user.pk).exists()

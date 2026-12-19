@@ -132,7 +132,7 @@ class StoreSettings(TimeStampedModel):
     address_ar = models.TextField(blank=True, default="الكويت - شارع الجزائر - عمارة الحميدي", verbose_name="Address (Arabic)")
     phone = models.CharField(max_length=40, blank=True, default="99768427", verbose_name="Primary Phone / Mobile")
     secondary_phone = models.CharField(max_length=40, blank=True, default="55870005", verbose_name="Secondary Phone")
-    fax = models.CharField(max_length=40, blank=True, default="22495391", verbose_name="Tel / Fax")
+    fax = models.CharField(max_length=40, blank=True, default="", verbose_name="Tel / Fax")
     email = models.EmailField(blank=True)
     currency_code = models.CharField(max_length=10, default=settings.DEFAULT_CURRENCY_CODE)
     currency_symbol = models.CharField(max_length=10, default=settings.DEFAULT_CURRENCY_SYMBOL)

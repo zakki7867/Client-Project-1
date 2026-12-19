@@ -205,6 +205,24 @@ CountLineFormSet = formset_factory(CountLineForm, extra=1, min_num=1, validate_m
 
 
 class ProductImportForm(forms.Form):
+    STOCK_MODE_CHOICES = [
+        ("add", "Add imported cartons as Opening Stock"),
+        ("skip_existing_stock", "Only add stock for NEW products (skip stock on existing)"),
+        ("set", "Set / update stock count to match Excel exactly"),
+    ]
     file = forms.FileField(
-        help_text="Upload .csv or .xlsx with columns: Description, Model Number, Category, Pairs Per Carton, SKU, Barcode, Cost, Wholesale, Reorder Level, Carton, Pairs"
+        label="Excel / CSV Product File",
+        help_text="Supports your Stock List format (Article no, Carton / qty, Carton Per Dozen, Description, Cost price, selling price) or the full ERP template (.xlsx / .csv).",
+    )
+    location = forms.ModelChoiceField(
+        queryset=StoreLocation.objects.filter(is_active=True),
+        required=False,
+        label="Target Store / Warehouse",
+        help_text="Leave default to import stock into Main Store.",
+    )
+    stock_mode = forms.ChoiceField(
+        choices=STOCK_MODE_CHOICES,
+        initial="add",
+        required=False,
+        label="Stock Import Mode",
     )

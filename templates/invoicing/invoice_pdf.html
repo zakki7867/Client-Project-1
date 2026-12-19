@@ -350,13 +350,13 @@
       {% endif %}
     </div>
 
-    {% if store_settings.address or store_settings.address_ar or store_settings.phone or store_settings.secondary_phone or store_settings.fax %}
+    {% if store_settings.address or store_settings.address_ar or store_settings.phone or store_settings.fax %}
     <div class="addr-pill">
-      {% if store_settings.address_ar or store_settings.fax or store_settings.secondary_phone %}
-      <div class="ar-text">{{ store_settings.address_ar }}{% if store_settings.fax %} - تلفاكس : {{ store_settings.fax }}{% endif %}{% if store_settings.secondary_phone %} - موبايل : {{ store_settings.secondary_phone }}{% endif %}</div>
+      {% if store_settings.address_ar or store_settings.fax %}
+      <div class="ar-text">{{ store_settings.address_ar }}{% if store_settings.fax %} - تلفاكس : {{ store_settings.fax }}{% elif store_settings.address_ar %} -{% endif %}</div>
       {% endif %}
-      {% if store_settings.address or store_settings.phone or store_settings.secondary_phone %}
-      <div class="ltr-num">{{ store_settings.address }}{% if store_settings.secondary_phone %} - {{ store_settings.secondary_phone }}{% endif %}{% if store_settings.phone %} - Mobile: {{ store_settings.phone }}{% endif %}</div>
+      {% if store_settings.address or store_settings.phone %}
+      <div class="ltr-num">{{ store_settings.address }}{% if store_settings.phone %}{% if store_settings.address %} - {% endif %}{{ store_settings.phone }}{% endif %}</div>
       {% endif %}
     </div>
     {% endif %}

@@ -94,6 +94,9 @@
           <a href="{% url 'payments:credit_ledger' %}" class="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-slate-800 {% if url == 'credit_ledger' %}bg-sky-700 text-white font-semibold{% endif %}">
             <span>{% trans "Receivables & Ledger" %}</span>
           </a>
+          <a href="{% url 'customers:customer_statement' %}" class="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-slate-800 {% if url == 'customer_statement' %}bg-sky-700 text-white font-semibold{% endif %}">
+            <span>{% trans "Customer Statement" %}</span>
+          </a>
           <a href="{% url 'payments:overdue_list' %}" class="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-slate-800 {% if url == 'overdue_list' %}bg-sky-700 text-white font-semibold{% endif %}">
             <span>{% trans "Overdue Accounts" %}</span>
           </a>

@@ -37,7 +37,7 @@ class Command(BaseCommand):
         store.address_ar = "الكويت - شارع الجزائر - عمارة الحميدي"
         store.phone = "99768427"
         store.secondary_phone = "55870005"
-        store.fax = "22495391"
+        store.fax = ""
         store.return_notice = "GOODS ONCE SOLD WILL NOT BE TAKEN BACK OR EXCHANGED."
         store.return_notice_ar = "البضاعة المباعة لا ترد ولا تستبدل"
         store.save()

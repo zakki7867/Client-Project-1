@@ -2,23 +2,94 @@
 {% load i18n %}
 {% block title %}{% trans "Import & Export Catalog" %} — {{ store_settings.store_name|default:"MARINA SHOES" }}{% endblock %}
 {% block content %}
-<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-  <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
-    <h1 class="text-xl font-bold text-slate-900 mb-2">{% trans "Import Products & Variants" %}</h1>
-    <p class="text-xs text-slate-500 mb-4">{% trans "Columns supported:" %} <code>Description, Model Number, Category, Pairs Per Carton, Gender, SKU, Barcode, Cost, Wholesale, Reorder Level, Carton, Pairs</code>.</p>
+<div class="mb-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-900">{% trans "Import Products from Excel / CSV" %}</h1>
+    <p class="text-sm text-slate-500">{% trans "Upload your store stock Excel file to automatically add all products, colors, cartons, and dozen quantities." %}</p>
+  </div>
+  <a href="{% url 'inventory:product_list' %}" class="px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-semibold">{% trans "View Inventory" %}</a>
+</div>
+
+{% if import_summary %}
+<div class="mb-6 bg-emerald-50 border border-emerald-200 rounded-xl p-5">
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-3">
+    <h2 class="text-lg font-bold text-emerald-900">{% trans "Excel Import Completed Successfully" %}</h2>
+    <a href="{% url 'inventory:product_list' %}" class="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-sm font-semibold">{% trans "Go to Products & Variants" %}</a>
+  </div>
+  <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-center">
+    <div class="bg-white rounded-lg border border-emerald-100 p-3">
+      <div class="text-2xl font-bold text-emerald-700">{{ import_summary.products_created }}</div>
+      <div class="text-xs text-slate-500">{% trans "Products Added" %}</div>
+    </div>
+    <div class="bg-white rounded-lg border border-emerald-100 p-3">
+      <div class="text-2xl font-bold text-sky-700">{{ import_summary.created }}</div>
+      <div class="text-xs text-slate-500">{% trans "Variants Created" %}</div>
+    </div>
+    <div class="bg-white rounded-lg border border-emerald-100 p-3">
+      <div class="text-2xl font-bold text-indigo-700">{{ import_summary.updated }}</div>
+      <div class="text-xs text-slate-500">{% trans "Variants Updated" %}</div>
+    </div>
+    <div class="bg-white rounded-lg border border-emerald-100 p-3">
+      <div class="text-2xl font-bold text-slate-900">{{ import_summary.stock_cartons_added }}</div>
+      <div class="text-xs text-slate-500">{% trans "Cartons Added" %}</div>
+    </div>
+    <div class="bg-white rounded-lg border border-emerald-100 p-3">
+      <div class="text-2xl font-bold text-slate-900">{{ import_summary.stock_pairs_added }}</div>
+      <div class="text-xs text-slate-500">{% trans "Pairs Added" %}</div>
+    </div>
+    <div class="bg-white rounded-lg border border-emerald-100 p-3">
+      <div class="text-2xl font-bold text-slate-500">{{ import_summary.skipped_blank }}</div>
+      <div class="text-xs text-slate-500">{% trans "Blank Rows Skipped" %}</div>
+    </div>
+  </div>
+  {% if import_summary.missing_price_count > 0 %}
+  <p class="mt-3 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+    {% blocktrans count cnt=import_summary.missing_price_count %}
+      1 row had blank Cost & Selling prices (saved as 0.000 KD — you can update prices anytime in Products & Variants).
+    {% plural %}
+      {{ cnt }} rows had blank Cost & Selling prices (saved as 0.000 KD — you can update prices anytime in Products & Variants).
+    {% endblocktrans %}
+  </p>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="grid grid-cols-1 lg:grid-cols-5 gap-6">
+  <div class="lg:col-span-3 bg-white rounded-xl border border-slate-200 shadow-sm p-6">
+    <h2 class="text-xl font-bold text-slate-900 mb-2">{% trans "Upload Excel Stock File" %}</h2>
+    <div class="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg p-3 mb-4 space-y-1.5">
+      <div><strong>{% trans "Store Stock Sheet format (automatic):" %}</strong> <code>Article no | Carton / qty | Carton Per Dozen | Description | Cost price | selling price</code></div>
+      <div><strong>{% trans "Full ERP format (also supported):" %}</strong> <code>Description, Model Number, Category, Pairs Per Carton, Gender, SKU, Barcode, Cost, Wholesale, Reorder Level, Carton, Pairs</code></div>
+      <div class="text-slate-500">{% trans "Automatically skips blank rows, trims spaces, detects Category & Gender, converts Carton Per Dozen (×12 pairs), supports duplicate Article nos with different colors, and allows blank Cost/Selling prices." %}</div>
+    </div>
     <form method="post" enctype="multipart/form-data" class="space-y-4">
       {% csrf_token %}
-      {{ form.as_p }}
-      <button type="submit" class="px-5 py-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-sm font-semibold">{% trans "Upload & Import" %}</button>
+      {% for field in form %}
+      <div>
+        <label class="block text-sm font-semibold text-slate-700 mb-1" for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% if field.help_text %}<p class="text-xs text-slate-500 mt-1">{{ field.help_text }}</p>{% endif %}
+        {% if field.errors %}<p class="text-xs font-semibold text-rose-600 mt-1">{{ field.errors|join:", " }}</p>{% endif %}
+      </div>
+      {% endfor %}
+      <div class="flex flex-wrap items-center gap-3 pt-1">
+        <button type="submit" class="px-5 py-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-sm font-bold">{% trans "Upload & Auto-Import Products" %}</button>
+        <a href="?template=xlsx" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-sm font-semibold">{% trans "Download Sample Excel" %}</a>
+      </div>
     </form>
   </div>
 
-  <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
-    <h2 class="text-xl font-bold text-slate-900 mb-2">{% trans "Export Catalog & Stock" %}</h2>
-    <p class="text-sm text-slate-500 mb-4">{% trans "Download all active product variants with current stock and pricing." %}</p>
-    <div class="flex flex-wrap gap-3">
-      <a href="?export=csv" class="px-4 py-2.5 bg-slate-900 text-white rounded-lg text-sm font-semibold">{% trans "Download CSV" %}</a>
-      <a href="?export=xlsx" class="px-4 py-2.5 bg-emerald-600 text-white rounded-lg text-sm font-semibold">{% trans "Download Excel (.xlsx)" %}</a>
+  <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm p-6 flex flex-col justify-between">
+    <div>
+      <h2 class="text-xl font-bold text-slate-900 mb-2">{% trans "Export Catalog & Stock" %}</h2>
+      <p class="text-sm text-slate-500 mb-4">{% trans "Download all active product variants with current carton/pair stock and wholesale pricing." %}</p>
+      <div class="flex flex-wrap gap-3">
+        <a href="?export=csv" class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-sm font-semibold">{% trans "Download CSV" %}</a>
+        <a href="?export=xlsx" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold">{% trans "Download Excel (.xlsx)" %}</a>
+      </div>
+    </div>
+    <div class="mt-6 text-xs text-slate-500 border-t border-slate-100 pt-4">
+      <strong>{% trans "Tip:" %}</strong> {% trans "Re-uploading your stock file later? Choose 'Only add stock for NEW products' or 'Set / update stock count' to avoid double-counting cartons." %}
     </div>
   </div>
 </div>

@@ -9,6 +9,7 @@
     {% if customer.notes %}<p class="text-xs text-slate-500 mt-1">{% trans "Notes:" %} {{ customer.notes }}</p>{% endif %}
   </div>
   <div class="flex flex-wrap gap-2">
+    <a href="{% url 'customers:customer_statement' %}?customer={{ customer.pk }}" class="px-4 py-2 bg-[#0b2b8c] hover:bg-[#082068] text-white rounded-lg text-sm font-semibold">{% trans "Customer Statement" %}</a>
     <a href="{% url 'customers:customer_ledger' customer.pk %}" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-semibold">{% trans "Ledger Statement" %}</a>
     <a href="{% url 'payments:payment_list' %}?customer={{ customer.pk }}" class="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold">{% trans "+ Receive Payment" %}</a>
     <a href="{% url 'invoicing:invoice_create' %}" class="px-4 py-2 bg-sky-600 text-white rounded-lg text-sm font-semibold">{% trans "+ New Invoice" %}</a>

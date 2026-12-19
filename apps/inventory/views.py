@@ -523,21 +523,54 @@ class ProductImportExportView(RoleRequiredMixin, View):
     template_name = "inventory/import_export.html"
 
     def get(self, request):
+        if request.GET.get("template") == "xlsx":
+            headers = ["Article no", "Carton / qty", "Carton Per Dozen", "Description", "Cost price", "selling price"]
+            sample_rows = [
+                ["621-1", 20, 1, "Black-(W-Sports Shoes)", "", ""],
+                ["621-1", 20, 1, "White-(W-Sports Shoes)", "", ""],
+                ["HA-014", 20, 2, "M-Sports Shoes", 20.000, 26.000],
+            ]
+            return export_excel_response("marina_stock_import_template", "StockList", headers, sample_rows)
         fmt = request.GET.get("export", "").lower()
         if fmt in ("csv", "xlsx"):
             title, headers, rows = report_stock()
             if fmt == "csv":
                 return export_csv_response("marina_catalog_stock", headers, rows)
             return export_excel_response("marina_catalog_stock", title, headers, rows)
-        return render(request, self.template_name, {"form": ProductImportForm()})
+        return render(
+            request,
+            self.template_name,
+            {"form": ProductImportForm(initial={"location": StoreLocation.get_default().pk})},
+        )
 
     def post(self, request):
         form = ProductImportForm(request.POST, request.FILES)
         if form.is_valid():
             try:
-                res = import_products_from_file(form.cleaned_data["file"], user=request.user, request=request)
-                messages.success(request, f"Import complete: {res['created']} variants created, {res['updated']} updated.")
-                return redirect("inventory:product_list")
+                loc = form.cleaned_data.get("location") or StoreLocation.get_default()
+                stock_mode = form.cleaned_data.get("stock_mode") or "add"
+                res = import_products_from_file(
+                    form.cleaned_data["file"],
+                    user=request.user,
+                    location=loc,
+                    request=request,
+                    stock_mode=stock_mode,
+                )
+                msg = (
+                    f"Import complete: {res['created']} variants created, {res['updated']} updated, "
+                    f"{res['stock_cartons_added']} cartons ({res['stock_pairs_added']} pairs) added."
+                )
+                if res["missing_price_count"]:
+                    msg += f" Note: {res['missing_price_count']} rows had blank prices (set to 0.000 KD)."
+                messages.success(request, msg)
+                return render(
+                    request,
+                    self.template_name,
+                    {
+                        "form": ProductImportForm(initial={"location": loc.pk, "stock_mode": stock_mode}),
+                        "import_summary": res,
+                    },
+                )
             except Exception as exc:
                 form.add_error("file", str(exc))
         return render(request, self.template_name, {"form": form})

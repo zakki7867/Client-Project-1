@@ -21,6 +21,9 @@
     <a href="{% url 'inventory:stock_movement' %}" class="px-3.5 py-2 rounded-lg bg-slate-800 text-white text-sm font-semibold hover:bg-slate-700">
       {% trans "Stock Adjustment" %}
     </a>
+    <a href="{% url 'inventory:import_export' %}" class="px-3.5 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700">
+      {% trans "Import Excel" %}
+    </a>
     <a href="{% url 'inventory:product_create' %}" class="px-4 py-2 rounded-lg bg-sky-600 text-white text-sm font-semibold hover:bg-sky-700">
       {% trans "+ Add Product" %}
     </a>

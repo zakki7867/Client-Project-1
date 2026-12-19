@@ -6,6 +6,7 @@ from .views import (
     CustomerListView,
     CustomerQuickCreateView,
     CustomerSoftDeleteView,
+    CustomerStatementView,
     CustomerUpdateView,
 )
 
@@ -15,6 +16,7 @@ urlpatterns = [
     path("", CustomerListView.as_view(), name="customer_list"),
     path("new/", CustomerCreateView.as_view(), name="customer_create"),
     path("quick-create/", CustomerQuickCreateView.as_view(), name="customer_quick_create"),
+    path("statement/", CustomerStatementView.as_view(), name="customer_statement"),
     path("<int:pk>/", CustomerDetailView.as_view(), name="customer_detail"),
     path("<int:pk>/ledger/", CustomerLedgerView.as_view(), name="customer_ledger"),
     path("<int:pk>/edit/", CustomerUpdateView.as_view(), name="customer_edit"),

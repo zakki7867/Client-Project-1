@@ -1015,21 +1015,13 @@
     </div>
 
     <!-- 7. Footer Address Pill Box -->
-    {% if store_settings.address or store_settings.address_ar or store_settings.phone or store_settings.secondary_phone or store_settings.fax %}
+    {% if store_settings.address or store_settings.address_ar or store_settings.phone or store_settings.fax %}
     <div class="ms-address-pill">
-      {% if store_settings.address_ar or store_settings.fax or store_settings.secondary_phone %}
-      <div class="ms-address-ar ar-text">
-        {% if store_settings.address_ar %}{{ store_settings.address_ar }}{% endif %}
-        {% if store_settings.fax %}{% if store_settings.address_ar %} &ndash; {% endif %}تلفاكس : <span class="ltr-num">{{ store_settings.fax }}</span>{% endif %}
-        {% if store_settings.secondary_phone %}{% if store_settings.address_ar or store_settings.fax %} &ndash; {% endif %}موبايل : <span class="ltr-num">{{ store_settings.secondary_phone }}</span>{% endif %}
-      </div>
+      {% if store_settings.address_ar or store_settings.fax %}
+      <div class="ms-address-ar ar-text">{% if store_settings.address_ar %}{{ store_settings.address_ar }}{% if not store_settings.fax %} &ndash;{% endif %}{% endif %}{% if store_settings.fax %}{% if store_settings.address_ar %} &ndash; {% endif %}تلفاكس : <span class="ltr-num">{{ store_settings.fax }}</span>{% endif %}</div>
       {% endif %}
-      {% if store_settings.address or store_settings.phone or store_settings.secondary_phone %}
-      <div class="ms-address-en ltr-num">
-        {% if store_settings.address %}{{ store_settings.address }}{% endif %}
-        {% if store_settings.secondary_phone %}{% if store_settings.address %} - {% endif %}{{ store_settings.secondary_phone }}{% endif %}
-        {% if store_settings.phone %}{% if store_settings.address or store_settings.secondary_phone %} - {% endif %}Mobile: {{ store_settings.phone }}{% endif %}
-      </div>
+      {% if store_settings.address or store_settings.phone %}
+      <div class="ms-address-en ltr-num">{% if store_settings.address %}{{ store_settings.address }}{% endif %}{% if store_settings.phone %}{% if store_settings.address %} - {% endif %}{{ store_settings.phone }}{% endif %}</div>
       {% endif %}
     </div>
     {% endif %}
