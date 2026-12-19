@@ -1,4 +1,5 @@
 from django.contrib import messages
+from django.core.management import call_command
 from django.db import connections
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -93,6 +94,24 @@ class StoreLocationToggleActiveView(RoleRequiredMixin, View):
             )
             messages.success(request, f"Location '{loc.name}' updated.")
         return redirect("core:locations")
+
+
+class ResetFreshDataView(RoleRequiredMixin, View):
+    """Owner-only fresh presentation reset: clears all previous business/demo data safely."""
+
+    allowed_roles = (User.Role.OWNER,)
+
+    def post(self, request):
+        confirm_word = request.POST.get("confirm_reset", "").strip().upper()
+        if confirm_word != "RESET":
+            messages.error(request, "Please type RESET to confirm clearing all previous data.")
+            return redirect("core:store_settings")
+        call_command("reset_fresh_data", "--yes")
+        messages.success(
+            request,
+            "All previous business/demo data has been cleared. Your software is now fresh with updated MARINA SHOES bill details.",
+        )
+        return redirect("dashboard:home")
 
 
 class HealthCheckView(View):

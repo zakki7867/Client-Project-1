@@ -202,14 +202,13 @@
     align-items: baseline;
     justify-content: space-between;
     gap: 8px;
-    padding: 5px 10px;
-    border-bottom: 1px solid var(--ms-blue-rule);
+    padding: 5px 10px 3px;
   }
   .ms-cust-split {
     display: grid;
     grid-template-columns: 0.9fr 1.35fr;
     gap: 14px;
-    padding: 5px 10px;
+    padding: 3px 10px 5px;
   }
   .ms-bilingual-pair {
     display: flex;
@@ -276,7 +275,8 @@
   /* 5. Unified Items + Totals Table (100% Aligned Vertical Lines!) */
   .ms-grid-shell {
     border: 1.8px solid var(--ms-blue);
-    border-radius: 10px;
+    border-bottom: 0;
+    border-radius: 10px 10px 0 0;
     overflow: hidden;
     background: #fff;
   }
@@ -355,23 +355,41 @@
     border-bottom: 0;
   }
 
-  /* Integrated 4-Row Pill Totals inside the exact same table */
-  table.items tbody tr.tot-row td {
-    border-top: 1.5px solid var(--ms-blue);
+  /* Integrated 4-Row Pill Totals directly attached below items table */
+  .ms-totals-stack {
+    margin-top: 0;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  table.ms-pill-row {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: fixed;
+    margin-top: -1px;
+  }
+  table.ms-pill-row td {
+    border-top: 1.6px solid var(--ms-blue);
+    border-bottom: 1.6px solid var(--ms-blue);
     border-right: 1.5px solid var(--ms-blue);
     padding: 4px 8px;
     font-size: 11.5px;
     vertical-align: middle;
     color: var(--ms-blue);
     background: #fff;
+    height: 27px;
   }
-  table.items tbody tr.tot-row td:last-child {
-    border-right: 0;
+  table.ms-pill-row td:first-child {
+    border-left: 1.8px solid var(--ms-blue);
+    border-top-left-radius: 13px;
+    border-bottom-left-radius: 13px;
   }
-  table.items tbody tr.tot-row.tot-first td {
-    border-top: 1.8px solid var(--ms-blue);
+  table.ms-pill-row td:last-child {
+    border-right: 1.8px solid var(--ms-blue);
+    border-top-right-radius: 13px;
+    border-bottom-right-radius: 13px;
   }
-  table.items tbody tr.tot-row.tot-net td {
+  table.ms-pill-row.tot-net td {
     font-weight: 900;
     font-size: 12.5px;
   }
@@ -867,48 +885,70 @@
             <td></td><td></td><td></td><td></td><td></td>
             <td></td><td></td><td></td><td></td><td></td>
           </tr>
+        </tbody>
+      </table>
+    </div>
 
-          <!-- 4 Aligned Totals Rows -->
-          <tr class="tot-row tot-first">
-            <td colspan="7">
-              <div class="tot-label-flex">
-                <span>Total Amount</span>
-                <span class="ar-text">المبلغ الإجمالي</span>
-              </div>
-            </td>
+    <!-- 5A-Totals. 4 Pill-Rounded Totals Rows (Exact Alignment with Items Grid) -->
+    <div class="ms-totals-stack a4-only">
+      <table class="ms-pill-row">
+        <colgroup>
+          <col style="width: 6.2%;" /><col style="width: 29.8%;" /><col style="width: 12.2%;" />
+          <col style="width: 7.4%;" /><col style="width: 7.4%;" /><col style="width: 6.8%;" />
+          <col style="width: 5.2%;" /><col style="width: 8.6%;" /><col style="width: 9.2%;" />
+          <col style="width: 7.2%;" />
+        </colgroup>
+        <tbody>
+          <tr>
+            <td colspan="7"><div class="tot-label-flex"><span>Total Amount</span><span class="ar-text">المبلغ الإجمالي</span></div></td>
             <td></td>
             <td class="tot-num">{{ invoice.subtotal_kd_parts.0 }}</td>
             <td class="tot-fils">{{ invoice.subtotal_kd_parts.1 }}</td>
           </tr>
-          <tr class="tot-row">
-            <td colspan="7">
-              <div class="tot-label-flex">
-                <span>Total Item Disc.</span>
-                <span class="ar-text">خصم الصنف</span>
-              </div>
-            </td>
+        </tbody>
+      </table>
+      <table class="ms-pill-row">
+        <colgroup>
+          <col style="width: 6.2%;" /><col style="width: 29.8%;" /><col style="width: 12.2%;" />
+          <col style="width: 7.4%;" /><col style="width: 7.4%;" /><col style="width: 6.8%;" />
+          <col style="width: 5.2%;" /><col style="width: 8.6%;" /><col style="width: 9.2%;" />
+          <col style="width: 7.2%;" />
+        </colgroup>
+        <tbody>
+          <tr>
+            <td colspan="7"><div class="tot-label-flex"><span>Total Item Disc.</span><span class="ar-text">خصم الصنف</span></div></td>
             <td></td>
             <td class="tot-num">{{ invoice.total_item_discount_kd_parts.0 }}</td>
             <td class="tot-fils">{{ invoice.total_item_discount_kd_parts.1 }}</td>
           </tr>
-          <tr class="tot-row">
-            <td colspan="7">
-              <div class="tot-label-flex">
-                <span>Invoice Disc.</span>
-                <span class="ar-text">خصم الفاتورة</span>
-              </div>
-            </td>
+        </tbody>
+      </table>
+      <table class="ms-pill-row">
+        <colgroup>
+          <col style="width: 6.2%;" /><col style="width: 29.8%;" /><col style="width: 12.2%;" />
+          <col style="width: 7.4%;" /><col style="width: 7.4%;" /><col style="width: 6.8%;" />
+          <col style="width: 5.2%;" /><col style="width: 8.6%;" /><col style="width: 9.2%;" />
+          <col style="width: 7.2%;" />
+        </colgroup>
+        <tbody>
+          <tr>
+            <td colspan="7"><div class="tot-label-flex"><span>Invoice Disc.</span><span class="ar-text">خصم الفاتورة</span></div></td>
             <td></td>
             <td class="tot-num">{{ invoice.invoice_discount_kd_parts.0 }}</td>
             <td class="tot-fils">{{ invoice.invoice_discount_kd_parts.1 }}</td>
           </tr>
-          <tr class="tot-row tot-net">
-            <td colspan="7">
-              <div class="tot-label-flex">
-                <span>Net.</span>
-                <span class="ar-text">الصافي</span>
-              </div>
-            </td>
+        </tbody>
+      </table>
+      <table class="ms-pill-row tot-net">
+        <colgroup>
+          <col style="width: 6.2%;" /><col style="width: 29.8%;" /><col style="width: 12.2%;" />
+          <col style="width: 7.4%;" /><col style="width: 7.4%;" /><col style="width: 6.8%;" />
+          <col style="width: 5.2%;" /><col style="width: 8.6%;" /><col style="width: 9.2%;" />
+          <col style="width: 7.2%;" />
+        </colgroup>
+        <tbody>
+          <tr>
+            <td colspan="7"><div class="tot-label-flex"><span>Net.</span><span class="ar-text">الصافي</span></div></td>
             <td></td>
             <td class="tot-num">{{ invoice.grand_total_kd_parts.0 }}</td>
             <td class="tot-fils">{{ invoice.grand_total_kd_parts.1 }}</td>
@@ -1046,13 +1086,13 @@
       try { localStorage.setItem("ms_print_format", fmt === "80mm" ? "80mm" : "a4"); } catch (e) {}
     };
 
-    // Keep classic full-height bill body when item count is small (single A4 page)
+    // Keep classic full-height bill body cleanly inside 1 single A4 page
     const filler = document.getElementById("ms-filler-row");
     if (filler) {
       const count = parseInt(filler.dataset.itemCount || "0", 10);
-      const minRows = 16;
+      const minRows = 17;
       if (count < minRows) {
-        const px = Math.max((minRows - count) * 24, 24);
+        const px = Math.max((minRows - count) * 23, 23);
         filler.style.height = px + "px";
       } else {
         filler.style.display = "none";

@@ -23,4 +23,19 @@
     </div>
   </form>
 </div>
+
+<div class="max-w-2xl mt-6 bg-white rounded-xl border border-rose-200 shadow-sm p-6">
+  <h2 class="text-lg font-bold text-rose-800 mb-1">{% trans "Clear All Previous Data (Fresh Presentation Reset)" %}</h2>
+  <p class="text-sm text-slate-600 mb-4">
+    {% trans "Deletes all previous products, stock, customers, suppliers, invoices, orders, payments, expenses, audit logs, and invoice sequences. Your login accounts are kept and store details are synced to the MARINA SHOES bill image." %}
+  </p>
+  <form method="post" action="{% url 'core:reset_fresh_data' %}" class="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end" onsubmit="return confirm('This permanently clears all business/demo data while keeping login accounts. Continue?');">
+    {% csrf_token %}
+    <div class="flex-1">
+      <label for="id_confirm_reset" class="block text-xs font-semibold text-rose-700 mb-1">{% trans "Type RESET to confirm" %}</label>
+      <input id="id_confirm_reset" type="text" name="confirm_reset" placeholder="RESET" autocomplete="off" required />
+    </div>
+    <button type="submit" class="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-sm font-bold whitespace-nowrap">{% trans "Clear All Data" %}</button>
+  </form>
+</div>
 {% endblock %}

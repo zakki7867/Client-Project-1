@@ -131,3 +131,42 @@ def test_client_ip_normalization_audit_json_safety_and_500_template(owner_user):
     assert "MARINA SHOES encountered an unexpected server error" in body
     assert "Traceback" not in body
     assert "SECRET_KEY" not in body
+
+
+@pytest.mark.django_db
+def test_reset_fresh_data_view_rbac_and_settings_sync(client, owner_user, billing_user):
+    cust = Customer.objects.create(name="Temp Demo Customer", phone="99001122")
+    cat = Category.objects.create(name="Temp Cat")
+    prod = Product.objects.create(description="Temp Shoe", style_code="TMP-1", category=cat, units_per_degen=24)
+    ProductVariant.objects.create(
+        product=prod, sku="TMP-1-BLK", cost_price=Decimal("10.000"), wholesale_price=Decimal("15.000")
+    )
+    settings_obj = StoreSettings.get_settings()
+    settings_obj.fax = "22495391"
+    settings_obj.save()
+
+    # Non-owner forbidden
+    client.force_login(billing_user)
+    resp_forbidden = client.post(reverse("core:reset_fresh_data"), {"confirm_reset": "RESET"})
+    assert resp_forbidden.status_code == 403
+    assert Customer.objects.filter(pk=cust.pk).exists()
+
+    # Owner with wrong confirmation word does not wipe data
+    client.force_login(owner_user)
+    resp_bad = client.post(reverse("core:reset_fresh_data"), {"confirm_reset": "NO"})
+    assert resp_bad.status_code == 302
+    assert Customer.objects.filter(pk=cust.pk).exists()
+
+    # Owner with RESET clears all business data and syncs exact bill image settings
+    resp_ok = client.post(reverse("core:reset_fresh_data"), {"confirm_reset": "RESET"})
+    assert resp_ok.status_code == 302
+    assert Customer.all_objects.count() == 0
+    assert Product.all_objects.count() == 0
+    assert ProductVariant.all_objects.count() == 0
+    settings_obj.refresh_from_db()
+    assert settings_obj.fax == ""
+    assert settings_obj.phone == "99768427"
+    assert settings_obj.secondary_phone == "55870005"
+    assert settings_obj.address == "Kuwait - Al-Jazaer Street - Al-Hamidi Bldg."
+    assert settings_obj.address_ar == "الكويت - شارع الجزائر - عمارة الحميدي"
+    assert owner_user.__class__.objects.filter(pk=owner_user.pk).exists()

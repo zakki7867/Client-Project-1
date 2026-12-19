@@ -781,6 +781,7 @@ def test_store_excel_stock_import_customer_statement_and_fresh_reset(client, own
     assert "Kuwait - Al-Jazaer Street - Al-Hamidi Bldg. - 99768427" in p_html
     assert "الكويت - شارع الجزائر - عمارة الحميدي" in p_html
     assert "22495391" not in p_html
+    assert "تلفاكس" not in p_html
 
     # 5. reset_fresh_data refuses without --yes, then cleanly wipes all data while keeping users
     with pytest.raises(CommandError):
