@@ -2,6 +2,7 @@ from django.urls import path
 from .views import (
     CustomerCreateView,
     CustomerDetailView,
+    CustomerImportExportView,
     CustomerLedgerView,
     CustomerListView,
     CustomerQuickCreateView,
@@ -16,6 +17,7 @@ urlpatterns = [
     path("", CustomerListView.as_view(), name="customer_list"),
     path("new/", CustomerCreateView.as_view(), name="customer_create"),
     path("quick-create/", CustomerQuickCreateView.as_view(), name="customer_quick_create"),
+    path("import-export/", CustomerImportExportView.as_view(), name="customer_import"),
     path("statement/", CustomerStatementView.as_view(), name="customer_statement"),
     path("<int:pk>/", CustomerDetailView.as_view(), name="customer_detail"),
     path("<int:pk>/ledger/", CustomerLedgerView.as_view(), name="customer_ledger"),

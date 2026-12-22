@@ -795,3 +795,79 @@ def test_store_excel_stock_import_customer_statement_and_fresh_reset(client, own
     assert StoreSettings.get_settings().fax == ""
     assert StoreSettings.get_settings().phone == "99768427"
     assert owner_user.__class__.objects.filter(pk=owner_user.pk).exists()
+
+
+@pytest.mark.django_db
+def test_customer_excel_import_balances_dedup_export_and_rbac(client, owner_user, storekeeper_user):
+    import io
+    import openpyxl
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    # 1. Storekeeper cannot import customers
+    client.force_login(storekeeper_user)
+    assert client.get(reverse("customers:customer_import")).status_code == 403
+
+    # 2. Owner downloads sample Excel template
+    client.force_login(owner_user)
+    tpl_resp = client.get(reverse("customers:customer_import") + "?template=xlsx")
+    assert tpl_resp.status_code == 200
+    assert "spreadsheetml" in tpl_resp["Content-Type"]
+
+    # 3. Upload messy minimal Excel (title row, blank row, KD formatting, parentheses negative, Arabic, Total row)
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Previous Customer Balances", ""])
+    ws.append(["Customer Name", "Balance"])
+    ws.append(["Al-Mubarakiya Shoes ", "1,250.500 KD"])
+    ws.append([None, None])
+    ws.append(["شركة المارينا", "320.250"])
+    ws.append(["Advance Buyer Co.", "(50.000)"])
+    ws.append(["Total", "1,520.750"])
+    buf = io.BytesIO()
+    wb.save(buf)
+    upload = SimpleUploadedFile(
+        "customers_old.xlsx",
+        buf.getvalue(),
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+    resp = client.post(reverse("customers:customer_import"), {"file": upload, "duplicate_mode": "update"})
+    assert resp.status_code == 200
+    summary = resp.context["import_summary"]
+    assert summary["created"] == 3
+    assert summary["updated"] == 0
+    assert summary["skipped_rows"] == 2  # blank row + Total row
+    assert summary["total_balance"] == Decimal("1520.750")
+
+    c1 = Customer.objects.get(name="Al-Mubarakiya Shoes")
+    c2 = Customer.objects.get(name="شركة المارينا")
+    c3 = Customer.objects.get(name="Advance Buyer Co.")
+    assert c1.opening_balance == Decimal("1250.500")
+    assert c1.outstanding_balance == Decimal("1250.500")
+    assert c2.opening_balance == Decimal("320.250")
+    assert c3.opening_balance == Decimal("-50.000")
+
+    # 4. Imported balance shows immediately in Customer Statement & Customers list
+    list_html = client.get(reverse("customers:customer_list")).content.decode()
+    assert "Import Excel" in list_html and "1250.500" in list_html
+    stmt_resp = client.get(reverse("customers:customer_statement"), {"customer": c1.pk})
+    assert stmt_resp.status_code == 200
+    assert stmt_resp.context["period_opening"] == Decimal("1250.500")
+    assert stmt_resp.context["closing_balance"] == Decimal("1250.500")
+
+    # 5. Re-upload with skip_existing creates 0 and skips all 3 without duplicating
+    buf.seek(0)
+    upload2 = SimpleUploadedFile(
+        "customers_old.xlsx",
+        buf.getvalue(),
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    resp2 = client.post(reverse("customers:customer_import"), {"file": upload2, "duplicate_mode": "skip_existing"})
+    assert resp2.status_code == 200
+    assert resp2.context["import_summary"]["created"] == 0
+    assert resp2.context["import_summary"]["skipped_existing"] == 3
+    assert Customer.objects.count() == 3
+
+    # 6. Export Excel & CSV work
+    assert client.get(reverse("customers:customer_import") + "?export=xlsx").status_code == 200
+    assert client.get(reverse("customers:customer_import") + "?export=csv").status_code == 200

@@ -18,8 +18,9 @@ from apps.core.models import StoreSettings
 from apps.core.utils import money_round
 from apps.invoicing.models import Refund
 from apps.reports.services import export_csv_response, export_excel_response
-from .forms import CustomerForm
+from .forms import CustomerForm, CustomerImportForm
 from .models import Customer
+from .services import import_customers_from_file
 
 CUSTOMER_ROLES = (User.Role.OWNER, User.Role.MANAGER, User.Role.BILLING_STAFF)
 
@@ -357,3 +358,77 @@ class CustomerStatementView(RoleRequiredMixin, View):
             })
 
         return render(request, self.template_name, ctx)
+
+
+class CustomerImportExportView(RoleRequiredMixin, View):
+    """Import previous customers & opening balances from Excel/CSV, download template, or export."""
+
+    allowed_roles = CUSTOMER_ROLES
+    template_name = "customers/customer_import.html"
+
+    def get(self, request):
+        if request.GET.get("template") == "xlsx":
+            headers = ["Customer No.", "Customer Name", "Phone", "Address", "Opening Balance", "Credit Limit", "Notes"]
+            sample_rows = [
+                ["C-001", "Al-Mubarakiya Footwear Co.", "99887766", "Kuwait City", 450.500, 1000.000, "Previous ledger balance"],
+                ["C-002", "Salmiya Shoes Center", "55443322", "Salmiya", 125.000, 500.000, ""],
+            ]
+            return export_excel_response("marina_customers_import_template", "Customers", headers, sample_rows)
+
+        export_fmt = request.GET.get("export", "").lower()
+        if export_fmt in ("csv", "xlsx"):
+            headers = [
+                "Customer No.",
+                "Customer Name",
+                "Phone",
+                "Address",
+                "Area / City",
+                "Credit Limit (KD)",
+                "Opening Balance (KD)",
+                "Outstanding Balance (KD)",
+                "Notes",
+            ]
+            rows = [
+                [
+                    c.customer_code,
+                    c.name,
+                    c.phone,
+                    c.address,
+                    c.city,
+                    c.credit_limit,
+                    c.opening_balance,
+                    c.outstanding_balance,
+                    c.notes,
+                ]
+                for c in Customer.objects.with_balances().order_by("name")
+            ]
+            if export_fmt == "csv":
+                return export_csv_response("marina_customers", headers, rows)
+            return export_excel_response("marina_customers", "Customers", headers, rows)
+
+        return render(request, self.template_name, {"form": CustomerImportForm()})
+
+    def post(self, request):
+        form = CustomerImportForm(request.POST, request.FILES)
+        if form.is_valid():
+            try:
+                mode = form.cleaned_data.get("duplicate_mode") or "update"
+                summary = import_customers_from_file(
+                    form.cleaned_data["file"],
+                    user=request.user,
+                    duplicate_mode=mode,
+                    request=request,
+                )
+                messages.success(
+                    request,
+                    f"Customer import complete: {summary['created']} created, {summary['updated']} updated "
+                    f"(Total Opening Balance: KD {summary['total_balance']}).",
+                )
+                return render(
+                    request,
+                    self.template_name,
+                    {"form": CustomerImportForm(initial={"duplicate_mode": mode}), "import_summary": summary},
+                )
+            except Exception as exc:
+                form.add_error("file", str(exc))
+        return render(request, self.template_name, {"form": form})
