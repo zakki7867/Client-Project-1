@@ -140,9 +140,6 @@
           <a href="{% url 'inventory:stock_counts' %}" class="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-slate-800 {% if url == 'stock_counts' %}bg-sky-700 text-white font-semibold{% endif %}">
             <span>{% trans "Stock Counts" %}</span>
           </a>
-          <a href="{% url 'inventory:categories_brands' %}" class="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-slate-800 {% if url == 'categories_brands' %}bg-sky-700 text-white font-semibold{% endif %}">
-            <span>{% trans "Categories" %}</span>
-          </a>
           <a href="{% url 'inventory:import_export' %}" class="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-slate-800 {% if url == 'import_export' %}bg-sky-700 text-white font-semibold{% endif %}">
             <span>{% trans "Import / Export" %}</span>
           </a>

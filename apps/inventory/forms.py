@@ -25,7 +25,6 @@ class ProductForm(forms.ModelForm):
         fields = [
             "description",
             "style_code",
-            "category",
             "gender",
             "units_per_degen",
             "image",
@@ -35,7 +34,6 @@ class ProductForm(forms.ModelForm):
         labels = {
             "description": "Description",
             "style_code": "Model Number",
-            "category": "Category",
             "units_per_degen": "Pairs per Carton",
             "notes": "Notes",
         }
@@ -57,6 +55,16 @@ class ProductForm(forms.ModelForm):
         else:
             self.fields.pop("carton_stock", None)
             self.fields.pop("pairs_stock", None)
+
+    def save(self, commit=True):
+        instance = super().save(commit=False)
+        if not instance.category_id:
+            default_cat, _ = Category.objects.get_or_create(name="General")
+            instance.category = default_cat
+        if commit:
+            instance.save()
+            self.save_m2m()
+        return instance
 
 
 class ProductCreateForm(ProductForm):

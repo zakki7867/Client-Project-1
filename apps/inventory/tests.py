@@ -246,7 +246,7 @@ def test_carton_and_pairs_crud_edit_search_and_configurable_conversion(client, o
     get_create = client.get(reverse("inventory:product_create"))
     assert get_create.status_code == 200
     assert get_create.context["form"].fields["units_per_degen"].initial == 12
-    for removed_field in ("brand", "initial_size", "initial_color"):
+    for removed_field in ("brand", "category", "initial_size", "initial_color"):
         assert removed_field not in get_create.context["form"].fields
 
     # 2. Creating with Carton=4 and blank Pairs computes 4 * 12 = 48 pairs without double counting
@@ -269,6 +269,7 @@ def test_carton_and_pairs_crud_edit_search_and_configurable_conversion(client, o
     )
     assert resp_create.status_code == 302
     prod = Product.objects.get(style_code="MS-901")
+    assert prod.category.name == "General"
     var = prod.variants.get(sku="MS-901-TAN")
     assert var.carton_stock == 4
     assert var.pairs_stock == 48
@@ -305,6 +306,9 @@ def test_carton_and_pairs_crud_edit_search_and_configurable_conversion(client, o
         assert col in html_all
     assert "Product Name" not in html_all
 
+    # Category search still works for existing/imported categorized products
+    prod.category = cat_sandals
+    prod.save(update_fields=["category"])
     list_by_cat = client.get(reverse("inventory:product_list") + "?q=Wholesale Leather Sandals")
     html_cat = list_by_cat.content.decode()
     assert "Cordova Sandal" in html_cat
