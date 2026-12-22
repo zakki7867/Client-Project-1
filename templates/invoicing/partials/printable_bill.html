@@ -24,7 +24,10 @@
     width: 100%;
   }
   .bill-wrapper.paper-a4 .sheet {
-    padding: 8px 10px 10px;
+    display: flex;
+    flex-direction: column;
+    min-height: 272mm;
+    padding: 4px 6px 0;
     background: #fff;
     color: var(--ms-blue);
     direction: ltr;
@@ -272,8 +275,11 @@
     word-break: break-word;
   }
 
-  /* 5. Unified Items + Totals Table (100% Aligned Vertical Lines!) */
+  /* 5. Unified Items + Totals Table (100% Aligned Vertical Lines, Full A4 Height!) */
   .ms-grid-shell {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
     border: 1.8px solid var(--ms-blue);
     border-bottom: 0;
     border-radius: 10px 10px 0 0;
@@ -282,6 +288,8 @@
   }
   table.items {
     width: 100%;
+    height: 100%;
+    flex: 1 1 auto;
     border-collapse: collapse;
     table-layout: fixed;
   }
@@ -350,9 +358,13 @@
   table.items tbody tr.item-row:last-of-type td {
     border-bottom: 0;
   }
+  table.items tbody tr.ms-filler-row {
+    height: 100%;
+  }
   table.items tbody tr.ms-filler-row td {
     padding: 0;
     border-bottom: 0;
+    height: 100%;
   }
 
   /* Integrated 4-Row Pill Totals directly attached below items table */
@@ -676,8 +688,31 @@
       margin: 0 !important;
     }
     .bill-wrapper.paper-a4 .sheet {
+      display: flex !important;
+      flex-direction: column !important;
+      min-height: 272mm !important;
       padding: 0 !important;
       border: 0 !important;
+    }
+    .bill-wrapper.paper-a4 .ms-grid-shell {
+      flex: 1 1 auto !important;
+      display: flex !important;
+      flex-direction: column !important;
+    }
+    .bill-wrapper.paper-a4 table.items {
+      height: 100% !important;
+      flex: 1 1 auto !important;
+    }
+    .bill-wrapper.paper-a4 .ms-header,
+    .bill-wrapper.paper-a4 .ms-double-rule,
+    .bill-wrapper.paper-a4 .ms-title-row,
+    .bill-wrapper.paper-a4 .ms-cust-box,
+    .bill-wrapper.paper-a4 .ms-meta-strip,
+    .bill-wrapper.paper-a4 .ms-totals-stack,
+    .bill-wrapper.paper-a4 .ms-words-strip,
+    .bill-wrapper.paper-a4 .ack-box,
+    .bill-wrapper.paper-a4 .ms-address-pill {
+      flex-shrink: 0 !important;
     }
     .bill-wrapper.paper-80mm {
       width: 74mm !important;
@@ -1086,15 +1121,12 @@
       try { localStorage.setItem("ms_print_format", fmt === "80mm" ? "80mm" : "a4"); } catch (e) {}
     };
 
-    // Keep classic full-height bill body cleanly inside 1 single A4 page
+    // Pure CSS flex stretches the entry table to fill 100% of the A4 sheet.
+    // Hide the filler row only on long multi-page bills (20+ items).
     const filler = document.getElementById("ms-filler-row");
     if (filler) {
       const count = parseInt(filler.dataset.itemCount || "0", 10);
-      const minRows = 17;
-      if (count < minRows) {
-        const px = Math.max((minRows - count) * 23, 23);
-        filler.style.height = px + "px";
-      } else {
+      if (count >= 20) {
         filler.style.display = "none";
       }
     }

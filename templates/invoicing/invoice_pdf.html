@@ -18,7 +18,13 @@
     }
     .ar-text { direction: rtl; unicode-bidi: isolate; }
     .ltr-num { direction: ltr; unicode-bidi: isolate; }
-    .sheet { direction: ltr; color: #0b2b8c; }
+    .sheet {
+      display: flex;
+      flex-direction: column;
+      min-height: 274mm;
+      direction: ltr;
+      color: #0b2b8c;
+    }
     .header-table { width: 100%; border-collapse: collapse; margin-bottom: 5px; }
     .header-table td { vertical-align: middle; }
     .double-rule { border-top: 2.5px solid #0b2b8c; border-bottom: 1.5px solid #0b2b8c; height: 4px; margin-bottom: 8px; }
@@ -237,9 +243,19 @@
           <td class="center"><strong>{{ it.item_net_total_kd_parts.1 }}</strong></td>
         </tr>
         {% endfor %}
-        {% if invoice.items.all|length < 12 %}
+        {% if invoice.items.all|length < 6 %}
         <tr>
-          <td style="height: 220px;"></td><td></td><td></td><td></td><td></td>
+          <td style="height: 440px;"></td><td></td><td></td><td></td><td></td>
+          <td></td><td></td><td></td><td></td><td></td>
+        </tr>
+        {% elif invoice.items.all|length < 12 %}
+        <tr>
+          <td style="height: 260px;"></td><td></td><td></td><td></td><td></td>
+          <td></td><td></td><td></td><td></td><td></td>
+        </tr>
+        {% elif invoice.items.all|length < 18 %}
+        <tr>
+          <td style="height: 110px;"></td><td></td><td></td><td></td><td></td>
           <td></td><td></td><td></td><td></td><td></td>
         </tr>
         {% endif %}
