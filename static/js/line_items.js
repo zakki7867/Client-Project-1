@@ -11,4 +11,7 @@ function addFormsetRow(prefix, containerId, emptyTemplateId) {
   wrapper.innerHTML = html;
   container.appendChild(wrapper);
   totalFormsInput.value = idx + 1;
+  if (typeof window.msInitSearchableSelects === "function") {
+    window.msInitSearchableSelects(wrapper);
+  }
 }

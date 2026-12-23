@@ -3,11 +3,12 @@ from django.forms import formset_factory
 from apps.core.models import StoreLocation
 from apps.customers.models import Customer
 from apps.inventory.models import ProductVariant
+from apps.payments.forms import CustomerChoiceField
 from .models import SalesReturn
 
 
 class SalesOrderForm(forms.Form):
-    customer = forms.ModelChoiceField(queryset=Customer.objects.filter(is_active=True).order_by("name"))
+    customer = CustomerChoiceField(queryset=Customer.objects.filter(is_active=True).order_by("name"))
     location = forms.ModelChoiceField(queryset=StoreLocation.objects.filter(is_active=True))
     order_date = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}))
     invoice_discount = forms.DecimalField(max_digits=13, decimal_places=3, min_value=0, initial=0, required=False)
