@@ -3,12 +3,13 @@ from django.forms import formset_factory
 from apps.core.models import StoreLocation
 from apps.customers.models import Customer
 from apps.inventory.models import ProductVariant
+from apps.payments.forms import CustomerChoiceField
 from apps.payments.models import CustomerPayment
 from .models import Invoice
 
 
 class InvoiceCreateForm(forms.Form):
-    customer = forms.ModelChoiceField(queryset=Customer.objects.filter(is_active=True).order_by("name"))
+    customer = CustomerChoiceField(queryset=Customer.objects.filter(is_active=True).order_by("name"))
     location = forms.ModelChoiceField(queryset=StoreLocation.objects.filter(is_active=True))
     invoice_type = forms.ChoiceField(choices=Invoice.InvoiceType.choices, initial=Invoice.InvoiceType.CREDIT)
     invoice_date = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}))
