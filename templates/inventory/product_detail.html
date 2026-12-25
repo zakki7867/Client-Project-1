@@ -29,7 +29,7 @@
         <th class="px-4 py-3 font-semibold">{% trans "Model Number" %}</th>
         <th class="px-4 py-3 font-semibold">{% trans "SKU" %}</th>
         {% if user.is_owner or user.is_manager or user.is_storekeeper %}
-        <th class="px-4 py-3 font-semibold text-right">{% trans "Cost / Carton (and / Doz)" %}</th>
+        <th class="px-4 py-3 font-semibold text-right">{% trans "Cost / Dozen (and / Ctn)" %}</th>
         {% endif %}
         <th class="px-4 py-3 font-semibold text-right">{% trans "Sell / Dozen" %}</th>
         <th class="px-4 py-3 font-semibold text-right">{% trans "Available Dozen" %}</th>
@@ -46,7 +46,7 @@
         {% if user.is_owner or user.is_manager or user.is_storekeeper %}
         <td class="px-4 py-3 text-right whitespace-nowrap">
           <div>{{ store_settings.currency_symbol|default:"KD" }} {{ v.cost_price }}</div>
-          <div class="text-[11px] text-slate-400">{{ store_settings.currency_symbol|default:"KD" }} {{ v.cost_per_dozen }} / doz</div>
+          <div class="text-[11px] text-slate-400">{{ store_settings.currency_symbol|default:"KD" }} {{ v.cost_per_carton }} / ctn</div>
         </td>
         {% endif %}
         <td class="px-4 py-3 text-right font-medium">{{ store_settings.currency_symbol|default:"KD" }} {{ v.wholesale_price }}</td>

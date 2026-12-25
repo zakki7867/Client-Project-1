@@ -132,7 +132,7 @@ class ProductCreateForm(ProductForm):
         decimal_places=3,
         min_value=0,
         required=False,
-        label="Purchase Price per Carton (KD)",
+        label="Purchase Cost Price per Dozen (KD)",
     )
     wholesale_price = forms.DecimalField(
         max_digits=13,

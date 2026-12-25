@@ -238,7 +238,7 @@ class ProductVariant(SoftDeleteModel):
         max_digits=13,
         decimal_places=3,
         validators=[MinValueValidator(Decimal("0.000"))],
-        verbose_name="Purchase Cost Price per Carton (KD)",
+        verbose_name="Purchase Cost Price per Dozen (KD)",
     )
     wholesale_price = models.DecimalField(
         max_digits=13,
@@ -386,15 +386,22 @@ class ProductVariant(SoftDeleteModel):
 
     @property
     def cost_per_dozen(self) -> Decimal:
+        """Purchase cost price is stored directly per Dozen (12 pairs)."""
+        return self.cost_price.quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+
+    @property
+    def cost_per_carton(self) -> Decimal:
+        """Derived purchase cost for 1 full carton based on its configured dozens per carton."""
         ppc = Decimal(max(int(self.units_per_degen or PAIRS_PER_DOZEN), 1))
-        return (self.cost_price * Decimal(PAIRS_PER_DOZEN) / ppc).quantize(
+        return (self.cost_price * ppc / Decimal(PAIRS_PER_DOZEN)).quantize(
             Decimal("0.001"), rounding=ROUND_HALF_UP
         )
 
     @property
     def cost_per_pair(self) -> Decimal:
-        ppc = Decimal(max(int(self.units_per_degen or PAIRS_PER_DOZEN), 1))
-        return (self.cost_price / ppc).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+        return (self.cost_price / Decimal(PAIRS_PER_DOZEN)).quantize(
+            Decimal("0.001"), rounding=ROUND_HALF_UP
+        )
 
     def stock_totals(self) -> dict:
         """Compute exact carton-purchased, dozen-purchased, dozen-sold, and remaining stock rollups from the ledger."""

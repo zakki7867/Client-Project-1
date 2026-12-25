@@ -9,7 +9,7 @@ from apps.audit.models import AuditLog
 from apps.audit.services import log_audit
 from apps.core.models import StoreLocation
 from apps.core.utils import money_round, next_sequence_number
-from apps.inventory.models import StockMovement
+from apps.inventory.models import PAIRS_PER_DOZEN, StockMovement
 from apps.inventory.services import record_stock_movement
 from .models import (
     GoodsReceipt,
@@ -54,10 +54,13 @@ def create_purchase_order(
     total = Decimal("0.00")
     disc_total = Decimal("0.00")
     for item in items_data:
+        variant = item["variant"]
         qty = int(item["quantity_ordered"])
         cost = money_round(item["unit_cost"])
         disc = money_round(item.get("discount_amount") or Decimal("0.00"))
-        gross = money_round(Decimal(qty) * cost)
+        # Purchase qty is in Cartons; unit_cost is per Dozen (12 pairs).
+        dozens_ordered = Decimal(qty * int(variant.units_per_degen)) / Decimal(PAIRS_PER_DOZEN)
+        gross = money_round(dozens_ordered * cost)
         line_total = max(money_round(gross - disc), Decimal("0.00"))
         PurchaseOrderItem.objects.create(
             purchase_order=po,
@@ -125,7 +128,9 @@ def receive_goods(
         missing = int(item.get("missing_quantity") or 0)
         cost = money_round(item["unit_cost"])
         disc = money_round(item.get("discount_amount") or Decimal("0.00"))
-        gross = money_round(Decimal(qty) * cost)
+        received_pairs = qty * int(variant.units_per_degen)
+        dozens_received = Decimal(received_pairs) / Decimal(PAIRS_PER_DOZEN)
+        gross = money_round(dozens_received * cost)
         line_total = max(money_round(gross - disc), Decimal("0.00"))
 
         GoodsReceiptItem.objects.create(
@@ -141,7 +146,6 @@ def receive_goods(
         total += line_total
         disc_total += disc
 
-        received_pairs = qty * int(variant.units_per_degen)
         record_stock_movement(
             variant=variant,
             location=resolved_loc,
@@ -233,7 +237,9 @@ def create_purchase_return(
                     f"Total return qty ({already_ret + qty}) exceeds received qty ({grn_qty}) for {variant.sku}."
                 )
         cost = money_round(item["unit_cost"])
-        line_total = money_round(Decimal(qty) * cost)
+        returned_pairs = qty * int(variant.units_per_degen)
+        dozens_returned = Decimal(returned_pairs) / Decimal(PAIRS_PER_DOZEN)
+        line_total = money_round(dozens_returned * cost)
         PurchaseReturnItem.objects.create(
             purchase_return=pr,
             variant=variant,
@@ -243,7 +249,6 @@ def create_purchase_return(
         )
         total += line_total
 
-        returned_pairs = qty * int(variant.units_per_degen)
         record_stock_movement(
             variant=variant,
             location=resolved_loc,

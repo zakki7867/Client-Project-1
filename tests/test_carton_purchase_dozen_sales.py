@@ -40,23 +40,26 @@ def test_1_2_3_6_purchase_10_ctn2_sell_3_doz_remaining_17_doz_204_pairs_and_invo
     variant = ProductVariant.objects.create(
         product=product,
         sku="621-1-TEST",
-        cost_price=Decimal("20.000"),       # per carton
+        cost_price=Decimal("20.000"),       # per dozen
         wholesale_price=Decimal("36.000"),  # per dozen
         reorder_level=10,
     )
     supplier = Supplier.objects.create(name="Kuwait Footwear Supplier", phone="+96550001000")
     customer = Customer.objects.create(name="Al-Rai Shoes", phone="+96550002000")
 
-    # Test 1: Purchase 10 cartons of CTN-2 Dozen -> 20 dozen = 240 pairs
-    receive_goods(
+    # Test 1: Purchase 10 cartons of CTN-2 Dozen -> 20 dozen = 240 pairs @ 20.000 KD/dozen = 400.000 KD
+    grn = receive_goods(
         supplier=supplier,
         items_data=[{"variant": variant, "quantity_received": 10, "unit_cost": Decimal("20.000")}],
         user=owner_user,
     )
+    assert grn.total_amount == Decimal("400.000")
+    assert variant.cost_per_dozen == Decimal("20.000")
+    assert variant.cost_per_carton == Decimal("40.000")
     assert variant.current_pairs == 240
     assert variant.available_dozens == 20
     assert variant.available_stock_display == "20 Dozen (240 Pairs)"
-    assert get_total_stock_value() == Decimal("200.000")  # 10 cartons * 20.000
+    assert get_total_stock_value() == Decimal("400.000")  # 20 dozen * 20.000 KD/dozen
 
     # Test 2: Sell 3 dozen -> 36 pairs deducted, price = 3 * 36.000 = 108.000 KD
     invoice = create_invoice(
@@ -71,7 +74,7 @@ def test_1_2_3_6_purchase_10_ctn2_sell_3_doz_remaining_17_doz_204_pairs_and_invo
     assert variant.available_dozens == 17
     assert variant.loose_pairs == 0
     assert variant.available_stock_display == "17 Dozen (204 Pairs)"
-    assert get_total_stock_value() == Decimal("170.000")  # 204 * 20 / 24
+    assert get_total_stock_value() == Decimal("340.000")  # 17 dozen * 20.000 KD/dozen
 
     totals = variant.stock_totals()
     assert totals["total_cartons_purchased"] == 10

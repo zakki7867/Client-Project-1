@@ -290,15 +290,15 @@ def test_phase9_to_12_expenses_reports_and_exact_financial_reconciliation(db, cl
     v12 = gst_setup["v12"]
     c_intra = gst_setup["c_intra"]
 
-    # 1. Supplier transactions: opening 1000, purchase 3000 (cash paid 1200 via BANK, payable left 1800) + return 400 -> payable 2400
+    # 1. Supplier transactions: opening 1000, purchase 10 CTN-2 (20 doz) * 150/doz = 3000 (paid 1200 via BANK, left 1800) + return 2 CTN-2 (4 doz) * 100/doz = 400 -> payable 2400
     sup = Supplier.objects.create(name="QA Recon Supplier", phone="9777777777", opening_balance=Decimal("1000.000"))
     grn = receive_goods(
         supplier=sup,
-        items_data=[{"variant": v5, "quantity_received": 10, "unit_cost": Decimal("300.000")}],
+        items_data=[{"variant": v5, "quantity_received": 10, "unit_cost": Decimal("150.000")}],
         user=owner_user,
     )
     record_supplier_payment(supplier=sup, goods_receipt=grn, amount=Decimal("1200.000"), payment_mode="BANK", user=owner_user)
-    create_purchase_return(supplier=sup, goods_receipt=grn, items_data=[{"variant": v5, "quantity": 2, "unit_cost": Decimal("200.000")}], user=owner_user)
+    create_purchase_return(supplier=sup, goods_receipt=grn, items_data=[{"variant": v5, "quantity": 2, "unit_cost": Decimal("100.000")}], user=owner_user)
     assert sup.outstanding_balance == Decimal("2400.000")
 
     # 2. Sales: Credit invoice 2 * v12 (cost 500, wholesale 800) -> 1600.000
@@ -330,15 +330,15 @@ def test_phase9_to_12_expenses_reports_and_exact_financial_reconciliation(db, cl
         bad_amt.full_clean()
 
     # 4. Exact Financial P&L Reconciliation (Sales Revenue != Cash Collected, Purchases != Expenses):
-    # v12 is CTN-2 (cost 500/ctn = 250/doz), sold 2 doz, returned 1 doz => net 1 doz COGS = 250.000
+    # cost_price is per dozen (500.000/doz), sold 2 doz, returned 1 doz => net 1 doz COGS = 500.000
     pnl = get_profit_and_loss()
     assert pnl["gross_sales"] == Decimal("1600.000")
     assert pnl["returns_total"] == Decimal("800.000")
     assert pnl["net_revenue"] == Decimal("800.000")
-    assert pnl["cogs"] == Decimal("250.000")
-    assert pnl["gross_profit"] == Decimal("550.000")
+    assert pnl["cogs"] == Decimal("500.000")
+    assert pnl["gross_profit"] == Decimal("300.000")
     assert pnl["total_expenses"] == Decimal("180.000")  # excludes supplier purchase 3000 & supplier payment 1200!
-    assert pnl["net_profit"] == Decimal("370.000")
+    assert pnl["net_profit"] == Decimal("120.000")
 
     # Cash book = +400 customer cash - 180 cash expense = 220.000
     cash_book = get_ledger_book(modes=("CASH",))

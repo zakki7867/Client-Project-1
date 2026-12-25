@@ -937,26 +937,24 @@ def get_out_of_stock_count() -> int:
 
 
 def get_total_stock_value() -> Decimal:
-    """Compute total inventory valuation from exact remaining pairs (cost_price is per carton)."""
+    """Compute total inventory valuation from exact remaining pairs (cost_price is per Dozen = 12 pairs)."""
     total = Decimal("0.000")
-    for v in ProductVariant.objects.select_related("product").with_stock().only("cost_price", "product__units_per_degen"):
+    for v in ProductVariant.objects.with_stock().only("cost_price"):
         pairs = max(int(v.calculated_pairs or 0), 0)
-        ppc = Decimal(max(int(v.units_per_degen or PAIRS_PER_DOZEN), 1))
-        total += Decimal(pairs) * v.cost_price / ppc
+        total += Decimal(pairs) * v.cost_price / Decimal(PAIRS_PER_DOZEN)
     return money_round(total)
 
 
 def get_stock_value_by_category() -> list[dict]:
-    """Compute stock pairs, dozens, and cost valuation grouped by product category."""
+    """Compute stock pairs, dozens, and cost valuation grouped by product category (cost_price per Dozen)."""
     buckets: dict[str, dict] = {}
     grand_total = Decimal("0.000")
     qs = ProductVariant.objects.select_related("product__category").with_stock().only(
-        "cost_price", "product__units_per_degen", "product__category__name"
+        "cost_price", "product__category__name"
     )
     for v in qs:
         pairs = max(int(v.calculated_pairs or 0), 0)
-        ppc = Decimal(max(int(v.units_per_degen or PAIRS_PER_DOZEN), 1))
-        val = Decimal(pairs) * v.cost_price / ppc
+        val = Decimal(pairs) * v.cost_price / Decimal(PAIRS_PER_DOZEN)
         cat_name = v.product.category.name if v.product and v.product.category else "Uncategorized"
         if cat_name not in buckets:
             buckets[cat_name] = {"category": cat_name, "units": 0, "dozens": 0, "value": Decimal("0.000")}

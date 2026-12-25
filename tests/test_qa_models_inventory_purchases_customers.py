@@ -275,16 +275,16 @@ def test_phase4_purchase_lifecycle_partial_damage_missing_returns_and_payments(d
     main = qa_catalog["main"]
     sup = Supplier.objects.create(name="QA Footwear Factory", phone="9811112222", opening_balance=Decimal("500.00"), payment_terms_days=30)
 
-    # 1. PO Create + modify draft/ordered before receipt (zero tax wholesale)
+    # 1. PO Create + modify draft/ordered before receipt (zero tax wholesale; v7 is CTN-2 -> 200.000/doz = 400.000/ctn)
     po = create_purchase_order(
         supplier=sup,
         order_date=timezone.localdate(),
         expected_date=timezone.localdate() + timedelta(days=7),
         location=main,
-        items_data=[{"variant": v7, "quantity_ordered": 20, "unit_cost": Decimal("400.000"), "discount_amount": Decimal("200.000")}],
+        items_data=[{"variant": v7, "quantity_ordered": 20, "unit_cost": Decimal("200.000"), "discount_amount": Decimal("200.000")}],
         user=owner_user,
     )
-    # Manual PO math: gross = 20*400 = 8000; disc = 200; total = 7800.000
+    # Manual PO math: 20 CTN-2 = 40 doz * 200 = 8000; disc = 200; total = 7800.000
     assert po.total_amount == Decimal("7800.000")
     assert po.status == PurchaseOrder.Status.ORDERED
 
@@ -294,13 +294,13 @@ def test_phase4_purchase_lifecycle_partial_damage_missing_returns_and_payments(d
         order_date=timezone.localdate(),
         expected_date=None,
         location=main,
-        items_data=[{"variant": v7, "quantity_ordered": 5, "unit_cost": Decimal("400.000")}],
+        items_data=[{"variant": v7, "quantity_ordered": 5, "unit_cost": Decimal("200.000")}],
         user=owner_user,
     )
     po_cancel.status = PurchaseOrder.Status.CANCELLED
     po_cancel.save(update_fields=["status"])
     with pytest.raises(ValidationError):
-        receive_goods(supplier=sup, purchase_order=po_cancel, items_data=[{"variant": v7, "quantity_received": 5, "unit_cost": Decimal("400.000")}], user=owner_user)
+        receive_goods(supplier=sup, purchase_order=po_cancel, items_data=[{"variant": v7, "quantity_received": 5, "unit_cost": Decimal("200.000")}], user=owner_user)
 
     # 2. Partial Receipt 1: accepted=12, damaged=1, missing=1 -> stock += 12 ONLY (not damaged/missing!)
     grn1 = receive_goods(
@@ -314,7 +314,7 @@ def test_phase4_purchase_lifecycle_partial_damage_missing_returns_and_payments(d
                 "quantity_received": 12,
                 "damaged_quantity": 1,
                 "missing_quantity": 1,
-                "unit_cost": Decimal("400.000"),
+                "unit_cost": Decimal("200.000"),
                 "discount_amount": Decimal("100.000"),
             }
         ],
@@ -322,7 +322,7 @@ def test_phase4_purchase_lifecycle_partial_damage_missing_returns_and_payments(d
     )
     po.refresh_from_db()
     assert po.status == PurchaseOrder.Status.PARTIAL
-    # GRN1 manual math: gross=12*400=4800 - 100 = 4700.000
+    # GRN1 manual math: 12 CTN-2 = 24 doz * 200 = 4800 - 100 = 4700.000
     assert grn1.total_amount == Decimal("4700.000")
     assert v7.current_stock_at(main) == 12
     assert StockMovement.objects.filter(reference=f"GRN:{grn1.grn_number}").count() == 1
@@ -336,7 +336,7 @@ def test_phase4_purchase_lifecycle_partial_damage_missing_returns_and_payments(d
             {
                 "variant": v7,
                 "quantity_received": 8,
-                "unit_cost": Decimal("400.000"),
+                "unit_cost": Decimal("200.000"),
                 "discount_amount": Decimal("0.000"),
             }
         ],
@@ -344,19 +344,19 @@ def test_phase4_purchase_lifecycle_partial_damage_missing_returns_and_payments(d
     )
     po.refresh_from_db()
     assert po.status == PurchaseOrder.Status.RECEIVED
-    # GRN2: 8*400=3200.000; total stock = 12+8 = 20 (no double counting!)
+    # GRN2: 8 CTN-2 = 16 doz * 200 = 3200.000; total stock = 12+8 = 20 (no double counting!)
     assert grn2.total_amount == Decimal("3200.000")
     assert v7.current_stock_at(main) == 20
 
     # Received PO blocks extra receipts
     with pytest.raises(ValidationError):
-        receive_goods(supplier=sup, purchase_order=po, items_data=[{"variant": v7, "quantity_received": 1, "unit_cost": Decimal("400.000")}], user=owner_user)
+        receive_goods(supplier=sup, purchase_order=po, items_data=[{"variant": v7, "quantity_received": 1, "unit_cost": Decimal("200.000")}], user=owner_user)
 
-    # 4. Purchase Return 2 degen @ 400 = 800 -> stock=18
+    # 4. Purchase Return 2 CTN-2 (4 doz) @ 200/doz = 800 -> stock=18
     pret = create_purchase_return(
         supplier=sup,
         goods_receipt=grn2,
-        items_data=[{"variant": v7, "quantity": 2, "unit_cost": Decimal("400.000")}],
+        items_data=[{"variant": v7, "quantity": 2, "unit_cost": Decimal("200.000")}],
         reason="Sole defect",
         user=owner_user,
     )

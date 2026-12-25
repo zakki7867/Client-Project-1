@@ -44,10 +44,10 @@ def test_cash_bank_books_and_pnl_without_tax(store_settings, owner_user, billing
     assert bank_book["closing_balance"] == Decimal("25.000")
 
     pnl = get_profit_and_loss()
-    # Net revenue = 125.000, COGS = 5 dozen * (10.000 / 2 doz per CTN-2) = 25.000, Gross = 100.000, Expenses = 15.000, Net Profit = 85.000
+    # Net revenue = 125.000, COGS = 5 dozen * 10.000/dozen = 50.000, Gross = 75.000, Expenses = 15.000, Net Profit = 60.000
     assert pnl["net_revenue"] == Decimal("125.000")
-    assert pnl["cogs"] == Decimal("25.000")
-    assert pnl["net_profit"] == Decimal("85.000")
+    assert pnl["cogs"] == Decimal("50.000")
+    assert pnl["net_profit"] == Decimal("60.000")
 
 
 @pytest.mark.django_db
