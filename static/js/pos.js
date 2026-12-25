@@ -58,6 +58,7 @@ function posAddItem(variantId, sku, label, availDozens, availPairs, unitsPerCart
   tr.dataset.availDozens = String(maxDoz);
   tr.dataset.availPairs = String(pairsAvail);
   tr.dataset.availCartons = String(ctnAvail);
+  tr.dataset.unitsPerCarton = String(ppc);
   tr.className = "border-b border-slate-100 cursor-pointer";
   tr.addEventListener("click", () => posSetActiveRow(tr));
   tr.innerHTML = `
@@ -173,10 +174,17 @@ function posUpdateBalance() {
 
 function posRecalc() {
   let total = 0;
+  let sumDozens = 0;
+  let sumPairs = 0;
+  let sumCartons = 0;
   document.querySelectorAll("#pos-cart-body tr").forEach((tr) => {
     const qtyInput = tr.querySelector('input[name="qty"]');
     const qty = parseFloat(qtyInput?.value || "0");
     const reqPairs = Math.round(qty) * PAIRS_PER_DOZEN;
+    const ppc = Math.max(parseInt(tr.dataset.unitsPerCarton || "24", 10), 1);
+    sumDozens += Math.round(qty);
+    sumPairs += reqPairs;
+    sumCartons += reqPairs / ppc;
     const availPairs = parseInt(tr.dataset.availPairs || "0", 10);
     const pairsCell = tr.querySelector(".pos-pairs-cell");
     if (pairsCell) pairsCell.textContent = String(reqPairs);
@@ -203,6 +211,15 @@ function posRecalc() {
     total += net;
   });
   const invDisc = parseFloat(document.getElementById("pos-inv-disc")?.value || "0");
+  const totCtnEl = document.getElementById("pos-total-cartons");
+  if (totCtnEl) {
+    const ctnStr = Number.isInteger(sumCartons) ? String(sumCartons) : sumCartons.toFixed(2).replace(/\.?0+$/, "");
+    totCtnEl.textContent = `${ctnStr} Ctn`;
+  }
+  const totDozEl = document.getElementById("pos-total-dozens");
+  if (totDozEl) totDozEl.textContent = `${sumDozens} Dozen`;
+  const totPrsEl = document.getElementById("pos-total-pairs");
+  if (totPrsEl) totPrsEl.textContent = `${sumPairs} Pairs`;
   const finalNet = Math.max(total - invDisc, 0);
   const el = document.getElementById("pos-est-total");
   if (el) el.textContent = finalNet.toFixed(3);

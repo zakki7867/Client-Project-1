@@ -101,6 +101,12 @@
         </table>
       </div>
 
+      <div id="pos-qty-summary" class="grid grid-cols-3 gap-2 bg-sky-50 border border-sky-200 rounded-lg px-3 py-2 text-center text-xs">
+        <div><div class="text-sky-600 font-semibold">{% trans "Total Qty (Cartons)" %}</div><div id="pos-total-cartons" class="font-bold text-slate-900">0 Ctn</div></div>
+        <div><div class="text-sky-600 font-semibold">{% trans "Total Dozens" %}</div><div id="pos-total-dozens" class="font-bold text-slate-900">0 Dozen</div></div>
+        <div><div class="text-sky-600 font-semibold">{% trans "Total Pairs" %}</div><div id="pos-total-pairs" class="font-bold text-slate-900">0 Pairs</div></div>
+      </div>
+
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-3 rounded-lg border border-slate-200">
         <div>
           <label class="block text-xs font-semibold text-slate-500 mb-1">{% trans "Invoice Discount (KD)" %}</label>
@@ -200,5 +206,5 @@
   </div>
 </div>
 
-<script src="{% static 'js/pos.js' %}?v=4"></script>
+<script src="{% static 'js/pos.js' %}?v=5"></script>
 {% endblock %}

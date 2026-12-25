@@ -6,8 +6,9 @@
         <th class="px-4 py-3 font-semibold">{% trans "Description" %}</th>
         <th class="px-4 py-3 font-semibold">{% trans "Model Number" %}</th>
         <th class="px-4 py-3 font-semibold">{% trans "Carton Type" %}</th>
-        <th class="px-4 py-3 font-semibold text-right">{% trans "Available Dozen" %}</th>
-        <th class="px-4 py-3 font-semibold text-right">{% trans "Available Pairs" %}</th>
+        <th class="px-4 py-3 font-semibold text-right">{% trans "Quantity (Cartons)" %}</th>
+        <th class="px-4 py-3 font-semibold text-right">{% trans "Total Dozens" %}</th>
+        <th class="px-4 py-3 font-semibold text-right">{% trans "Total Pairs" %}</th>
         {% if user.is_owner or user.is_manager or user.is_storekeeper %}
         <th class="px-4 py-3 font-semibold text-right">{% trans "Purchase / Dozen" %}</th>
         {% endif %}
@@ -25,16 +26,18 @@
         </td>
         <td class="px-4 py-3 font-mono font-semibold text-slate-800">{{ v.product.style_code|default:v.sku }}</td>
         <td class="px-4 py-3 whitespace-nowrap">
-          <span class="font-medium text-slate-800">{{ v.dozens_per_carton }} {% trans "Dozen Carton" %}</span>
+          <span class="font-medium text-slate-800">{{ v.purchase_uom_display }}</span>
           <div class="text-[11px] text-slate-400">1 {% trans "Dozen" %} = 12 {% trans "Pairs" %}</div>
         </td>
         <td class="px-4 py-3 text-right font-bold text-slate-900 whitespace-nowrap">
+          {{ v.available_cartons_equiv }} {% trans "Ctn" %}
+        </td>
+        <td class="px-4 py-3 text-right font-semibold text-slate-800 whitespace-nowrap">
           {{ v.available_dozens }} {% trans "Doz" %}
           {% if v.loose_pairs %}<div class="text-[11px] font-normal text-slate-500">+{{ v.loose_pairs }} {% trans "prs" %}</div>{% endif %}
         </td>
         <td class="px-4 py-3 text-right whitespace-nowrap">
           <span class="font-semibold text-slate-800">{{ v.current_pairs }}</span>
-          <div class="text-[11px] text-slate-400">{{ v.available_cartons_equiv }} {% trans "full ctn" %}</div>
         </td>
         {% if user.is_owner or user.is_manager or user.is_storekeeper %}
         <td class="px-4 py-3 text-right whitespace-nowrap">
@@ -65,7 +68,7 @@
       </tr>
       {% empty %}
       <tr>
-        <td colspan="9" class="px-4 py-8 text-center text-slate-500">{% trans "No wholesale products found." %}</td>
+        <td colspan="10" class="px-4 py-8 text-center text-slate-500">{% trans "No wholesale products found." %}</td>
       </tr>
       {% endfor %}
     </tbody>

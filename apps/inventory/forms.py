@@ -60,7 +60,7 @@ class ProductForm(forms.ModelForm):
         label="Pairs per Dozen",
         help_text="Standard: 1 Dozen = 12 Pairs.",
     )
-    carton_stock = forms.IntegerField(min_value=0, required=False, label="Total Number of Cartons (Qty)")
+    carton_stock = forms.IntegerField(min_value=0, required=False, label="Total Quantity (Cartons)")
     pairs_stock = forms.IntegerField(min_value=0, required=False, label="Total Pairs (Auto)")
 
     class Meta:
@@ -189,8 +189,8 @@ class ProductCreateForm(ProductForm):
         min_value=0,
         initial=0,
         required=False,
-        label="Total Number of Cartons (Qty)",
-        help_text="Enter how many boxes/cartons you have (e.g., 10 cartons of 2 Dozen Carton = 20 Dozen / 240 Pairs).",
+        label="Total Quantity (Cartons)",
+        help_text="Enter the total number of cartons/boxes (e.g., 90 for 621-1 CTN-1 Dozen, or 20 for HA-014 CTN-2 Dozen).",
     )
     opening_pairs = forms.IntegerField(
         min_value=0,
