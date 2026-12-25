@@ -6,7 +6,7 @@
   <div>
     <div class="text-xs uppercase tracking-wider text-slate-400">{{ product.category.name }}</div>
     <h1 class="text-2xl font-bold text-slate-900">{{ product.description }}</h1>
-    <p class="text-sm text-slate-500">{% trans "Model Number:" %} <span class="font-mono font-semibold text-slate-700">{{ product.style_code|default:"—" }}</span>{% if product.product_code %} &middot; {% trans "Product Code:" %} <span class="font-mono font-semibold text-slate-700">{{ product.product_code }}</span>{% endif %} &middot; {% trans "Purchase UOM:" %} <strong>{{ product.purchase_uom_display }} ({{ product.units_per_degen }} {% trans "pairs/ctn" %})</strong> &middot; {% trans "Sale UOM:" %} <strong>{% trans "Dozen (12 pairs)" %}</strong> &middot; {% trans "Status:" %} {{ product.get_status_display }}</p>
+    <p class="text-sm text-slate-500">{% trans "Model Number:" %} <span class="font-mono font-semibold text-slate-700">{{ product.style_code|default:"—" }}</span>{% if product.product_code %} &middot; {% trans "Product Code:" %} <span class="font-mono font-semibold text-slate-700">{{ product.product_code }}</span>{% endif %} &middot; {% trans "Purchase UOM:" %} <strong>{{ product.purchase_uom_display }} (12 {% trans "pairs/doz" %})</strong> &middot; {% trans "Sale UOM:" %} <strong>{% trans "Dozen (12 pairs)" %}</strong> &middot; {% trans "Status:" %} {{ product.get_status_display }}</p>
     {% if product.notes %}<p class="text-xs text-slate-500 mt-1">{{ product.notes }}</p>{% endif %}
   </div>
   <div class="flex flex-wrap gap-2">

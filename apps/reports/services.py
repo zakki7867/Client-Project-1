@@ -54,7 +54,7 @@ def report_stock() -> tuple[str, list[str], list[list]]:
         "SKU",
         "Description",
         "Purchase UOM",
-        "Pairs/Carton",
+        "Pairs/Dozen",
         "Cartons Purchased",
         "Dozens Purchased",
         "Dozens Sold",
@@ -68,7 +68,6 @@ def report_stock() -> tuple[str, list[str], list[list]]:
     rows = []
     for v in ProductVariant.objects.select_related("product", "product__category").with_stock():
         totals = v.stock_totals()
-        ppc = max(int(v.units_per_degen or PAIRS_PER_DOZEN), 1)
         pairs = max(int(totals["available_pairs"]), 0)
         val = money_round(Decimal(pairs) * v.cost_price / Decimal(PAIRS_PER_DOZEN))
         rows.append([
@@ -77,7 +76,7 @@ def report_stock() -> tuple[str, list[str], list[list]]:
             v.sku,
             v.product.description,
             v.purchase_uom_display,
-            ppc,
+            PAIRS_PER_DOZEN,
             totals["total_cartons_purchased"],
             totals["total_dozens_purchased"],
             totals["total_dozens_sold"],

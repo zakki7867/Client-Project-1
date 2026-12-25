@@ -67,6 +67,7 @@
 <script>
 (function() {
   const dpcEl = document.getElementById("id_dozens_per_carton");
+  const ppdEl = document.getElementById("id_pairs_per_dozen");
   const uomEl = document.getElementById("id_purchase_uom");
   const perCartonEl = document.getElementById("id_units_per_degen");
   const cartonEl = document.getElementById("id_opening_stock") || document.getElementById("id_carton_stock");
@@ -82,61 +83,58 @@
     });
   }
 
+  function getPackMath() {
+    const ppd = ppdEl ? Math.max(parseInt(ppdEl.value || "12", 10) || 12, 1) : 12;
+    let ppc = perCartonEl ? Math.max(parseInt(perCartonEl.value || "24", 10) || 24, 1) : 24;
+    const dpcVal = dpcEl ? parseInt(dpcEl.value || "0", 10) : 0;
+    if (!Number.isNaN(dpcVal) && dpcVal >= 1) {
+      ppc = dpcVal * ppd;
+      if (perCartonEl) perCartonEl.value = String(ppc);
+    }
+    const dpc = ppc % ppd === 0 ? ppc / ppd : Number((ppc / ppd).toFixed(2));
+    return { ppd, ppc, dpc };
+  }
+
   function updateSummary() {
-    if (!perCartonEl || !boxEl) return;
-    const ppc = Math.max(parseInt(perCartonEl.value || "24", 10), 1);
-    const dpc = ppc % 12 === 0 ? ppc / 12 : Number((ppc / 12).toFixed(2));
+    if (!boxEl) return;
+    const { ppd, ppc, dpc } = getPackMath();
     const cartons = cartonEl ? Math.max(parseInt(cartonEl.value || "0", 10) || 0, 0) : 0;
     const totalPairs = manualPairsOverride && pairsEl && pairsEl.value.trim() !== ""
       ? Math.max(parseInt(pairsEl.value || "0", 10) || 0, 0)
       : cartons * ppc;
-    const totalDozens = Math.floor(totalPairs / 12);
-    const loose = totalPairs % 12;
+    const totalDozens = Math.floor(totalPairs / ppd);
+    const loose = totalPairs % ppd;
 
     boxEl.classList.remove("hidden");
     const uomText = (uomEl && uomEl.value.trim()) ? uomEl.value.trim() : `CTN-${dpc} Dozen`;
-    document.getElementById("calc-uom").textContent = `${uomText} (${ppc} prs/ctn)`;
+    document.getElementById("calc-uom").textContent = `${uomText} (${ppd} prs/doz)`;
     document.getElementById("calc-dozens").textContent = loose ? `${totalDozens} Dozen + ${loose} prs` : `${totalDozens} Dozen`;
     document.getElementById("calc-pairs").textContent = `${totalPairs} Pairs`;
     const costVal = costEl ? parseFloat(costEl.value || "0") : NaN;
     document.getElementById("calc-cost-doz").textContent = (!Number.isNaN(costVal) && costVal > 0 && dpc > 0)
-      ? `KD ${(costVal * ppc / 12).toFixed(3)} / ctn`
+      ? `KD ${(costVal * ppc / ppd).toFixed(3)} / ctn`
       : "—";
   }
 
   function syncFromDozens() {
-    if (!dpcEl || !perCartonEl) return;
-    const dpc = parseInt(dpcEl.value || "0", 10);
-    if (!Number.isNaN(dpc) && dpc >= 1) {
-      perCartonEl.value = String(dpc * 12);
-      if (uomEl) uomEl.value = `CTN-${dpc} Dozen`;
-      syncPairs();
-    }
-    updateSummary();
-  }
-
-  function syncFromPairsPerCarton() {
-    if (!perCartonEl) return;
-    const ppc = Math.max(parseInt(perCartonEl.value || "24", 10), 1);
-    if (dpcEl && ppc % 12 === 0) {
-      dpcEl.value = String(ppc / 12);
-      if (uomEl) uomEl.value = `CTN-${ppc / 12} Dozen`;
-    }
-    syncPairs();
+    const { ppd, ppc, dpc } = getPackMath();
+    if (perCartonEl) perCartonEl.value = String(ppc);
+    if (dpcEl && Number.isInteger(dpc) && uomEl) uomEl.value = `CTN-${dpc} Dozen`;
+    syncPairs(ppc, ppd);
     updateSummary();
   }
 
   function syncPairs() {
-    if (!perCartonEl || !cartonEl || !pairsEl || manualPairsOverride) return;
+    if (!cartonEl || !pairsEl || manualPairsOverride) return;
+    const { ppc } = getPackMath();
     const cartons = parseInt(cartonEl.value || "0", 10);
-    const ppc = Math.max(parseInt(perCartonEl.value || "24", 10), 1);
     if (!Number.isNaN(cartons) && cartons >= 0) {
       pairsEl.value = cartons > 0 ? String(cartons * ppc) : "";
     }
   }
 
   if (dpcEl) dpcEl.addEventListener("input", syncFromDozens);
-  if (perCartonEl) perCartonEl.addEventListener("input", syncFromPairsPerCarton);
+  if (ppdEl) ppdEl.addEventListener("input", syncFromDozens);
   if (cartonEl) cartonEl.addEventListener("input", () => {
     manualPairsOverride = false;
     syncPairs();

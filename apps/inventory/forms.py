@@ -36,7 +36,14 @@ class ProductForm(forms.ModelForm):
         min_value=1,
         required=False,
         label="Dozens per Carton",
-        help_text="1 Carton = N Dozen (1 Dozen = 12 pairs). Leave blank to use Pairs per Carton.",
+        help_text="Number of dozens packed in 1 purchased carton (e.g., 2 for CTN-2 Dozen).",
+    )
+    pairs_per_dozen = forms.IntegerField(
+        min_value=1,
+        initial=PAIRS_PER_DOZEN,
+        required=False,
+        label="Pairs per Dozen",
+        help_text="Standard wholesale dozen = 12 pairs (1 Carton = Dozens per Carton × Pairs per Dozen).",
     )
     carton_stock = forms.IntegerField(min_value=0, required=False, label="Number of Cartons")
     pairs_stock = forms.IntegerField(min_value=0, required=False, label="Total Pairs")
@@ -50,6 +57,7 @@ class ProductForm(forms.ModelForm):
             "category",
             "purchase_uom",
             "dozens_per_carton",
+            "pairs_per_dozen",
             "units_per_degen",
             "gender",
             "image",
@@ -61,7 +69,7 @@ class ProductForm(forms.ModelForm):
             "product_code": "Product Code (Optional)",
             "style_code": "Model Number",
             "purchase_uom": "Purchase Unit (e.g. CTN-2 Dozen)",
-            "units_per_degen": "Pairs per Carton",
+            "units_per_degen": "Pairs per Carton (Auto)",
             "notes": "Notes",
         }
         widgets = {
@@ -69,6 +77,7 @@ class ProductForm(forms.ModelForm):
             "product_code": forms.TextInput(attrs={"placeholder": "Leave blank if none"}),
             "style_code": forms.TextInput(attrs={"placeholder": "e.g., 621-1"}),
             "purchase_uom": forms.TextInput(attrs={"placeholder": "e.g., CTN-2 Dozen"}),
+            "units_per_degen": forms.HiddenInput(),
             "notes": forms.Textarea(attrs={"rows": 2}),
         }
 
@@ -96,15 +105,16 @@ class ProductForm(forms.ModelForm):
     def clean(self):
         cleaned = super().clean()
         dpc = cleaned.get("dozens_per_carton")
+        ppd = int(cleaned.get("pairs_per_dozen") or PAIRS_PER_DOZEN)
         puom = (cleaned.get("purchase_uom") or "").strip()
         ppc = cleaned.get("units_per_degen")
         if dpc:
-            cleaned["units_per_degen"] = int(dpc) * PAIRS_PER_DOZEN
+            cleaned["units_per_degen"] = int(dpc) * ppd
             cleaned["purchase_uom"] = format_purchase_uom(int(dpc))
         elif puom:
             parsed = parse_purchase_uom_dozens(puom)
             if parsed:
-                cleaned["units_per_degen"] = parsed * PAIRS_PER_DOZEN
+                cleaned["units_per_degen"] = parsed * ppd
                 cleaned["purchase_uom"] = puom
         elif ppc and int(ppc) % PAIRS_PER_DOZEN == 0:
             cleaned["purchase_uom"] = format_purchase_uom(int(ppc) // PAIRS_PER_DOZEN)
@@ -157,7 +167,7 @@ class ProductCreateForm(ProductForm):
         min_value=0,
         required=False,
         label="Total Pairs",
-        help_text="Auto-calculated as Cartons × Dozens per Carton × 12 when left blank.",
+        help_text="Auto-calculated as Cartons × Dozens per Carton × Pairs per Dozen when left blank.",
     )
 
     def __init__(self, *args, **kwargs):
@@ -227,7 +237,7 @@ class StockMovementForm(forms.Form):
         min_value=0,
         required=False,
         label="Pairs Qty",
-        help_text="Leave blank to convert Carton Qty × Pairs per Carton automatically, or enter exact pairs.",
+        help_text="Leave blank to convert Carton Qty × Dozens per Carton × Pairs per Dozen automatically, or enter exact pairs.",
     )
     reason = forms.CharField(max_length=120, required=False)
     reference = forms.CharField(max_length=120, required=False)

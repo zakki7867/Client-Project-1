@@ -50,7 +50,7 @@ function posAddItem(variantId, sku, label, availDozens, availPairs, unitsPerCart
   const stockLabel = document.getElementById("pos-form")?.dataset.labelStock || "Available";
   const readonlyAttr = canEditPrice ? "" : "readonly";
   const modelText = modelNo ? ` [${posEscapeHtml(modelNo)}]` : "";
-  const uomText = purchaseUom ? ` &middot; ${posEscapeHtml(purchaseUom)}` : ` &middot; ${ppc} pairs/ctn`;
+  const uomText = purchaseUom ? ` &middot; ${posEscapeHtml(purchaseUom)} (${PAIRS_PER_DOZEN} pairs/doz)` : ` &middot; ${PAIRS_PER_DOZEN} pairs/doz`;
   const tr = document.createElement("tr");
   tr.id = `pos-row-${variantId}`;
   tr.dataset.availDozens = String(maxDoz);

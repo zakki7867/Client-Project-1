@@ -11,7 +11,7 @@
   <div>
     <div class="font-semibold text-sm text-slate-900">{{ v.product.description }} {% if v.product.style_code %}<span class="font-mono text-xs text-sky-700">[{% trans "Model:" %} {{ v.product.style_code }}]</span>{% endif %}</div>
     <div class="text-xs text-slate-500">
-      {% if v.product.category %}{{ v.product.category.name }} &middot; {% endif %}<span class="font-mono">{{ v.sku }}</span> &middot; {{ v.purchase_uom_display }} ({{ v.units_per_degen }} {% trans "pairs/ctn" %})
+      {% if v.product.category %}{{ v.product.category.name }} &middot; {% endif %}<span class="font-mono">{{ v.sku }}</span> &middot; {{ v.purchase_uom_display }} (12 {% trans "pairs/doz" %})
     </div>
   </div>
   <div class="text-right shrink-0">
