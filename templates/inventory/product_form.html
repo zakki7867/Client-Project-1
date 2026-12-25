@@ -23,12 +23,12 @@
         {% endif %}
         {% endfor %}
       </div>
-      <div id="carton-calc-preview" class="rounded-lg bg-sky-50 border border-sky-200 px-4 py-3 text-xs text-sky-900 grid grid-cols-2 sm:grid-cols-5 gap-3">
-        <div><div class="text-sky-600 font-semibold">{% trans "Carton Type" %}</div><div id="calc-uom" class="font-bold text-sm">—</div></div>
-        <div><div class="text-sky-600 font-semibold">{% trans "Total Cartons" %}</div><div id="calc-cartons" class="font-bold text-sm">0 Cartons</div></div>
-        <div><div class="text-sky-600 font-semibold">{% trans "Total Dozens" %}</div><div id="calc-dozens" class="font-bold text-sm">0 Dozen</div></div>
-        <div><div class="text-sky-600 font-semibold">{% trans "Total Pairs" %}</div><div id="calc-pairs" class="font-bold text-sm">0 Pairs</div></div>
-        <div><div class="text-sky-600 font-semibold">{% trans "Est. Cost / Carton" %}</div><div id="calc-cost-doz" class="font-bold text-sm">—</div></div>
+      <div id="carton-calc-preview" class="rounded-lg bg-sky-50 border border-sky-200 px-4 py-3 text-xs text-sky-900 grid grid-cols-2 sm:grid-cols-5 gap-3 items-start">
+        <div><div class="text-sky-600 font-semibold">{% trans "Carton Type" %}</div><div id="calc-uom" class="font-bold text-sm leading-tight mt-0.5">—</div></div>
+        <div><div class="text-sky-600 font-semibold">{% trans "Total Cartons" %}</div><div id="calc-cartons" class="font-bold text-sm leading-tight mt-0.5 whitespace-nowrap">0 Cartons</div></div>
+        <div><div class="text-sky-600 font-semibold">{% trans "Total Dozens" %}</div><div id="calc-dozens" class="font-bold text-sm leading-tight mt-0.5 whitespace-nowrap">0 Dozen</div></div>
+        <div><div class="text-sky-600 font-semibold">{% trans "Total Pairs" %}</div><div id="calc-pairs" class="font-bold text-sm leading-tight mt-0.5 whitespace-nowrap">0 Pairs</div></div>
+        <div><div class="text-sky-600 font-semibold">{% trans "Est. Cost / Carton" %}</div><div id="calc-cost-doz" class="font-bold text-sm leading-tight mt-0.5 whitespace-nowrap">—</div></div>
       </div>
       <div class="flex gap-3 pt-2">
         <button type="submit" class="px-5 py-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-sm font-semibold">{% trans "Save Product" %}</button>

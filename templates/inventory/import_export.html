@@ -33,9 +33,9 @@
       <div class="text-2xl font-bold text-slate-900">{{ import_summary.stock_cartons_added }}</div>
       <div class="text-xs text-slate-500">{% trans "Cartons Added" %}</div>
     </div>
-    <div class="bg-white rounded-lg border border-emerald-100 p-3">
-      <div class="text-2xl font-bold text-slate-900">{{ import_summary.stock_dozens_added }} Doz / {{ import_summary.stock_pairs_added }}</div>
-      <div class="text-xs text-slate-500">{% trans "Dozens / Pairs Added" %}</div>
+    <div class="bg-white rounded-lg border border-emerald-100 p-3 flex flex-col justify-center">
+      <div class="text-lg font-bold text-slate-900 leading-tight whitespace-nowrap">{{ import_summary.stock_dozens_added }} Doz / {{ import_summary.stock_pairs_added }}p</div>
+      <div class="text-xs text-slate-500 mt-0.5">{% trans "Dozens / Pairs Added" %}</div>
     </div>
     <div class="bg-white rounded-lg border border-emerald-100 p-3">
       <div class="text-2xl font-bold text-slate-500">{{ import_summary.skipped_blank }}</div>
@@ -75,7 +75,7 @@
     <div class="bg-amber-50 border border-amber-200 rounded-lg p-2"><div class="text-lg font-bold text-amber-700">{{ preview.duplicate_count }}</div><div>{% trans "Duplicates Skipped" %}</div></div>
     <div class="bg-rose-50 border border-rose-200 rounded-lg p-2"><div class="text-lg font-bold text-rose-700">{{ preview.error_count }}</div><div>{% trans "Errors" %}</div></div>
     <div class="bg-slate-50 border border-slate-200 rounded-lg p-2"><div class="text-lg font-bold text-slate-900">{{ preview.total_cartons }}</div><div>{% trans "Cartons" %}</div></div>
-    <div class="bg-slate-50 border border-slate-200 rounded-lg p-2"><div class="text-lg font-bold text-slate-900">{{ preview.total_dozens }} Doz ({{ preview.total_pairs }}p)</div><div>{% trans "Converted Stock" %}</div></div>
+    <div class="bg-slate-50 border border-slate-200 rounded-lg p-2 flex flex-col justify-center"><div class="text-base font-bold text-slate-900 leading-tight whitespace-nowrap">{{ preview.total_dozens }} Doz ({{ preview.total_pairs }}p)</div><div>{% trans "Converted Stock" %}</div></div>
   </div>
   <div class="overflow-x-auto max-h-96 border border-slate-200 rounded-lg">
     <table class="w-full text-left text-xs">

@@ -116,7 +116,7 @@ class ConvertOrderToInvoiceView(RoleRequiredMixin, View):
 
 
 class POSView(RoleRequiredMixin, View):
-    """Fast HTMX-assisted Wholesale Billing / POS screen based on Degen cartons."""
+    """Fast HTMX-assisted Wholesale Billing / POS screen (Carton stock, Dozen sales)."""
 
     allowed_roles = SALES_ROLES
     template_name = "sales/pos.html"
