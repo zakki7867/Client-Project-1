@@ -118,11 +118,15 @@ def get_profit_and_loss(*, start_date: date | None = None, end_date: date | None
     net_revenue = money_round(gross_sales - returns_total)
 
     cogs_out = Decimal("0.000")
-    for it in InvoiceItem.objects.filter(invoice__in=inv_qs).select_related("variant"):
-        cogs_out += Decimal(it.quantity) * it.variant.cost_price
+    for it in InvoiceItem.objects.filter(invoice__in=inv_qs).select_related("variant", "variant__product"):
+        ppc = Decimal(max(int(it.variant.units_per_degen or 12), 1))
+        sold_pairs = Decimal(it.pair_quantity or (it.quantity * 12))
+        cogs_out += sold_pairs * it.variant.cost_price / ppc
     cogs_returned = Decimal("0.000")
-    for cit in CreditNoteItem.objects.filter(credit_note__in=cn_qs).select_related("variant"):
-        cogs_returned += Decimal(cit.quantity) * cit.variant.cost_price
+    for cit in CreditNoteItem.objects.filter(credit_note__in=cn_qs).select_related("variant", "variant__product"):
+        ppc = Decimal(max(int(cit.variant.units_per_degen or 12), 1))
+        ret_pairs = Decimal(cit.quantity * 12)
+        cogs_returned += ret_pairs * cit.variant.cost_price / ppc
     cogs = money_round(cogs_out - cogs_returned)
 
     gross_profit = money_round(net_revenue - cogs)

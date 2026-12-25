@@ -165,11 +165,11 @@ def test_phase3_inventory_full_ledger_manual_math_locations_transfers_counts(db,
         issue_now=True,
     )
     sale_mv = StockMovement.objects.get(variant=v7, movement_type=StockMovement.MovementType.SALE, reference=f"INV:{inv.invoice_number}")
-    assert sale_mv.direction == StockMovement.Direction.OUT and sale_mv.signed_quantity == -5
+    assert sale_mv.direction == StockMovement.Direction.OUT and sale_mv.signed_pair_quantity == -60
 
     sr = process_sales_return(invoice=inv, items_data=[{"variant": v7, "quantity": 2}], user=owner_user)
     ret_mv = StockMovement.objects.get(variant=v7, movement_type=StockMovement.MovementType.SALE_RETURN, reference=f"SRET:{sr.return_number}")
-    assert ret_mv.direction == StockMovement.Direction.IN and ret_mv.signed_quantity == 2
+    assert ret_mv.direction == StockMovement.Direction.IN and ret_mv.signed_pair_quantity == 24
 
     dmg_mv = record_stock_movement(
         variant=v7,
@@ -182,38 +182,40 @@ def test_phase3_inventory_full_ledger_manual_math_locations_transfers_counts(db,
     )
     assert dmg_mv.signed_quantity == -1
 
-    # Manual expected = 26
-    assert v7.current_stock == 26
-    assert v7.current_stock_at(main) == 26
-    assert StockBalance.objects.get(variant=v7, location=main).quantity == 26
+    # Opening 20 ctn (480p) + Purchase 10 ctn (240p) - Sale 5 doz (60p) + Return 2 doz (24p) - Damage 1 ctn (24p) = 660 pairs (55 doz)
+    assert v7.current_pairs == 660
+    assert v7.current_pairs_at(main) == 660
+    assert v7.available_dozens == 55
+    assert StockBalance.objects.get(variant=v7, location=main).pair_quantity == 660
     assert StockMovement.objects.filter(variant=v7, location=main).count() == 5
 
-    # Adjustment IN +3, OUT -2 -> 27
+    # Carton-ledger adjustment IN +3, OUT -2 -> 30 cartons (+24 pairs -> 684 pairs)
     record_stock_movement(variant=v7, location=main, movement_type=StockMovement.MovementType.ADJUSTMENT, direction=StockMovement.Direction.IN, quantity=3, reason="Found shelf", user=owner_user)
     record_stock_movement(variant=v7, location=main, movement_type=StockMovement.MovementType.ADJUSTMENT, direction=StockMovement.Direction.OUT, quantity=2, reason="Sample", user=owner_user)
-    assert v7.current_stock_at(main) == 27
+    assert v7.current_stock_at(main) == 30
+    assert v7.current_pairs_at(main) == 684
     assert AuditLog.objects.filter(model_name="StockMovement", action=AuditLog.Action.ADJUST).count() >= 3
 
-    # Transfer 7 from MAIN -> QAGD: MAIN=20, QAGD=7, total=27
+    # Transfer 7 from MAIN -> QAGD: MAIN=23, QAGD=7, total=30 cartons
     trf = transfer_stock(from_location=main, to_location=godown, items_data=[{"variant": v7, "quantity": 7}], user=owner_user)
     assert trf.transfer_number.startswith("TRF-")
-    assert v7.current_stock_at(main) == 20
+    assert v7.current_stock_at(main) == 23
     assert v7.current_stock_at(godown) == 7
-    assert v7.current_stock == 27
+    assert v7.current_stock == 30
 
-    # Purchase Return 2 from QAGD -> MAIN=20, QAGD=5, total=25
+    # Purchase Return 2 from QAGD -> MAIN=23, QAGD=5, total=28 cartons
     record_stock_movement(variant=v7, location=godown, movement_type=StockMovement.MovementType.PURCHASE_RETURN, quantity=2, reference="PRET-QA", user=owner_user)
     assert v7.current_stock_at(godown) == 5
-    assert v7.current_stock == 25
+    assert v7.current_stock == 28
 
-    # Physical stock count at MAIN: counted 18 vs system 20 -> discrepancy -2, final MAIN=18
-    sc = record_stock_count(location=main, items_data=[{"variant": v7, "counted_quantity": 18}], user=owner_user, notes="Cycle count")
+    # Physical stock count at MAIN: counted 21 vs system 23 -> discrepancy -2, final MAIN=21
+    sc = record_stock_count(location=main, items_data=[{"variant": v7, "counted_quantity": 21}], user=owner_user, notes="Cycle count")
     item_cnt = sc.items.get(variant=v7)
-    assert item_cnt.system_quantity == 20
-    assert item_cnt.counted_quantity == 18
+    assert item_cnt.system_quantity == 23
+    assert item_cnt.counted_quantity == 21
     assert item_cnt.variance_quantity == -2
-    assert v7.current_stock_at(main) == 18
-    assert v7.current_stock == 23
+    assert v7.current_stock_at(main) == 21
+    assert v7.current_stock == 26
 
     # Low-stock alert check: v8 stock 0 <= reorder_level 3; v7 stock 23 > 5
     low_skus = set(ProductVariant.objects.low_stock().values_list("sku", flat=True))
@@ -234,7 +236,7 @@ def test_phase3_inventory_full_ledger_manual_math_locations_transfers_counts(db,
         )
     # Rolled back cleanly: no partial deduction
     assert StockMovement.objects.filter(variant=v7).count() == before_count
-    assert v7.current_stock_at(main) == 18
+    assert v7.current_stock_at(main) == 21
 
 
 @pytest.mark.django_db(transaction=True)

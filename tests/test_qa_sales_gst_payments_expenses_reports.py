@@ -109,7 +109,7 @@ def test_phase6_pos_search_payments_duplicate_submit_and_boundaries(db, client, 
     assert inv.amount_paid == Decimal("200.000")
     assert inv.balance_due == Decimal("400.000")
     assert inv.status == Invoice.Status.PARTIAL
-    assert v5.current_stock == 48
+    assert v5.current_pairs == 1176  # 50 ctn (1200p) - 2 doz (24p)
 
     # Double-click / resubmit with same pos_token is ignored safely!
     resp_dup = client.post(
@@ -127,7 +127,7 @@ def test_phase6_pos_search_payments_duplicate_submit_and_boundaries(db, client, 
     )
     assert resp_dup.status_code == 302
     assert Invoice.objects.count() == 1
-    assert v5.current_stock == 48
+    assert v5.current_pairs == 1176
 
     # Zero qty, negative discount (>100% or negative price) rejected
     with pytest.raises(ValidationError):
@@ -225,9 +225,9 @@ def test_phase7_wholesale_discounts_fy_and_discounted_return(db, client, owner_u
     assert resp_print.status_code == 200 and inv2.invoice_number in resp_print.content.decode()
     assert "wa.me" in inv2.get_whatsapp_url("https://erp.example/inv/2")
 
-    stock_before_cancel = v5.current_stock
+    pairs_before_cancel = v5.current_pairs
     cancel_invoice(invoice=inv_mar, user=owner_user, reason="Wrong party")
-    assert v5.current_stock == stock_before_cancel + 1
+    assert v5.current_pairs == pairs_before_cancel + 12  # 1 dozen = 12 pairs restored
     with pytest.raises(ValidationError):
         inv_mar.delete()
 
@@ -330,14 +330,15 @@ def test_phase9_to_12_expenses_reports_and_exact_financial_reconciliation(db, cl
         bad_amt.full_clean()
 
     # 4. Exact Financial P&L Reconciliation (Sales Revenue != Cash Collected, Purchases != Expenses):
+    # v12 is CTN-2 (cost 500/ctn = 250/doz), sold 2 doz, returned 1 doz => net 1 doz COGS = 250.000
     pnl = get_profit_and_loss()
     assert pnl["gross_sales"] == Decimal("1600.000")
     assert pnl["returns_total"] == Decimal("800.000")
     assert pnl["net_revenue"] == Decimal("800.000")
-    assert pnl["cogs"] == Decimal("500.000")
-    assert pnl["gross_profit"] == Decimal("300.000")
+    assert pnl["cogs"] == Decimal("250.000")
+    assert pnl["gross_profit"] == Decimal("550.000")
     assert pnl["total_expenses"] == Decimal("180.000")  # excludes supplier purchase 3000 & supplier payment 1200!
-    assert pnl["net_profit"] == Decimal("120.000")
+    assert pnl["net_profit"] == Decimal("370.000")
 
     # Cash book = +400 customer cash - 180 cash expense = 220.000
     cash_book = get_ledger_book(modes=("CASH",))

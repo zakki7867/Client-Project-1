@@ -54,14 +54,14 @@ class InvoiceLineForm(forms.Form):
         .select_related("product", "product__category")
         .order_by("product__description", "product__style_code", "sku")
     )
-    quantity = forms.IntegerField(min_value=1, label="Degen Qty", widget=forms.NumberInput(attrs={"min": "1", "placeholder": "1"}))
+    quantity = forms.IntegerField(min_value=1, label="Dozen Qty", widget=forms.NumberInput(attrs={"min": "1", "placeholder": "1"}))
     unit_price = forms.DecimalField(
         max_digits=13,
         decimal_places=3,
         min_value=0,
         required=False,
-        label="Price / Degen (KD)",
-        help_text="Leave blank for automatic wholesale price per Degen.",
+        label="Price / Dozen (KD)",
+        help_text="Leave blank for automatic wholesale selling price per Dozen.",
     )
     discount_percent = forms.DecimalField(
         max_digits=5,

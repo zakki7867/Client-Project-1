@@ -1,5 +1,9 @@
+import os
+import tempfile
+import uuid
 from django.contrib import messages
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
 from django.db.models import F, Q
 from django.shortcuts import get_object_or_404, redirect, render
@@ -27,12 +31,13 @@ from .forms import (
     StockTransferForm,
     TransferLineFormSet,
 )
-from .models import Brand, Category, Product, ProductVariant, StockCount, StockMovement, StockTransfer
+from .models import PAIRS_PER_DOZEN, Brand, Category, Product, ProductVariant, StockCount, StockMovement, StockTransfer
 from .services import (
     InsufficientStockError,
     get_low_stock_variants,
     get_out_of_stock_variants,
     import_products_from_file,
+    preview_products_from_file,
     record_stock_count,
     record_stock_movement,
     set_variant_stock_levels,
@@ -80,9 +85,9 @@ class ProductListView(RoleRequiredMixin, ListView):
         if category_id:
             qs = qs.filter(product__category_id=category_id)
         if stock_filter == "low":
-            qs = qs.filter(calculated_stock__gt=0, calculated_stock__lte=F("reorder_level"))
+            qs = qs.filter(calculated_pairs__gt=0, calculated_pairs__lte=F("reorder_level") * PAIRS_PER_DOZEN)
         elif stock_filter == "out":
-            qs = qs.filter(calculated_stock__lte=0)
+            qs = qs.filter(calculated_pairs__lte=0)
         return qs.order_by("product__description", "product__style_code", "sku")
 
     def get_template_names(self):
@@ -395,6 +400,7 @@ class VariantStockHistoryView(RoleRequiredMixin, DetailView):
         ctx = super().get_context_data(**kwargs)
         ctx["movements"] = self.object.stock_movements.select_related("user", "location").all()[:100]
         ctx["location_balances"] = self.object.location_balances.select_related("location").all()
+        ctx["stock_totals"] = self.object.stock_totals()
         return ctx
 
 
@@ -524,11 +530,11 @@ class ProductImportExportView(RoleRequiredMixin, View):
 
     def get(self, request):
         if request.GET.get("template") == "xlsx":
-            headers = ["Article no", "Carton / qty", "Carton Per Dozen", "Description", "Cost price", "selling price"]
+            headers = ["Product Name", "Purchase UOM", "Default Sale UOM", "Model Number", "Quantity", "Cost Price", "Selling Price"]
             sample_rows = [
-                ["621-1", 20, 1, "Black-(W-Sports Shoes)", "", ""],
-                ["621-1", 20, 1, "White-(W-Sports Shoes)", "", ""],
-                ["HA-014", 20, 2, "M-Sports Shoes", 20.000, 26.000],
+                ["Men's Sports Shoes", "CTN-2 Dozen", "DOZEN", "621-1", 10, 20.000, 36.000],
+                ["Ladies Casual Sandals", "CTN-1 Dozen", "DOZEN", "HA-014", 15, 18.000, 28.000],
+                ["Plastic Men's Chappal", "CTN-3 Dozen", "DOZEN", "XF6-15", 8, 15.000, 22.500],
             ]
             return export_excel_response("marina_stock_import_template", "StockList", headers, sample_rows)
         fmt = request.GET.get("export", "").lower()
@@ -543,14 +549,103 @@ class ProductImportExportView(RoleRequiredMixin, View):
             {"form": ProductImportForm(initial={"location": StoreLocation.get_default().pk})},
         )
 
+    def _preview_temp_path(self, token: str) -> str | None:
+        try:
+            parsed = uuid.UUID(str(token))
+        except (ValueError, TypeError):
+            return None
+        return os.path.join(tempfile.gettempdir(), f"marina_import_{parsed.hex}")
+
     def post(self, request):
+        action = request.POST.get("action", "import")
+        if action == "confirm":
+            token = request.POST.get("preview_token", "").strip()
+            sess_info = request.session.get("pending_product_import")
+            if not token or not sess_info or sess_info.get("token") != token:
+                messages.error(request, "Import preview expired or invalid. Please upload the file again.")
+                return redirect("inventory:import_export")
+            tmp_path = self._preview_temp_path(token)
+            if not tmp_path or not os.path.exists(tmp_path):
+                messages.error(request, "Preview file is no longer available. Please upload again.")
+                return redirect("inventory:import_export")
+            try:
+                loc = StoreLocation.objects.filter(pk=sess_info.get("location_id")).first() or StoreLocation.get_default()
+                stock_mode = sess_info.get("stock_mode") or "skip_existing_stock"
+                with open(tmp_path, "rb") as f:
+                    content = f.read()
+                uploaded = SimpleUploadedFile(sess_info.get("filename") or "import.xlsx", content)
+                res = import_products_from_file(
+                    uploaded,
+                    user=request.user,
+                    location=loc,
+                    request=request,
+                    stock_mode=stock_mode,
+                    skip_duplicates=True,
+                )
+                msg = (
+                    f"Import complete: {res['created']} variants created, {res['updated']} updated, "
+                    f"{res['stock_cartons_added']} cartons ({res['stock_dozens_added']} dozen / {res['stock_pairs_added']} pairs) added."
+                )
+                if res.get("skipped_duplicates"):
+                    msg += f" {res['skipped_duplicates']} duplicate row(s) skipped."
+                messages.success(request, msg)
+                return render(
+                    request,
+                    self.template_name,
+                    {
+                        "form": ProductImportForm(initial={"location": loc.pk, "stock_mode": stock_mode}),
+                        "import_summary": res,
+                    },
+                )
+            except Exception as exc:
+                messages.error(request, f"Import failed: {exc}")
+                return redirect("inventory:import_export")
+            finally:
+                request.session.pop("pending_product_import", None)
+                if tmp_path and os.path.exists(tmp_path):
+                    try:
+                        os.remove(tmp_path)
+                    except OSError:
+                        pass
+
         form = ProductImportForm(request.POST, request.FILES)
         if form.is_valid():
+            uploaded = form.cleaned_data["file"]
+            loc = form.cleaned_data.get("location") or StoreLocation.get_default()
+            stock_mode = form.cleaned_data.get("stock_mode") or "add"
+            if action == "preview":
+                try:
+                    raw_bytes = uploaded.read()
+                    preview_file = SimpleUploadedFile(uploaded.name, raw_bytes)
+                    preview = preview_products_from_file(preview_file)
+                    token = uuid.uuid4().hex
+                    tmp_path = self._preview_temp_path(token)
+                    with open(tmp_path, "wb") as f:
+                        f.write(raw_bytes)
+                    request.session["pending_product_import"] = {
+                        "token": token,
+                        "filename": uploaded.name,
+                        "location_id": loc.pk,
+                        "stock_mode": stock_mode,
+                    }
+                    return render(
+                        request,
+                        self.template_name,
+                        {
+                            "form": ProductImportForm(initial={"location": loc.pk, "stock_mode": stock_mode}),
+                            "preview": preview,
+                            "preview_token": token,
+                            "preview_filename": uploaded.name,
+                            "preview_stock_mode": stock_mode,
+                            "preview_location": loc,
+                        },
+                    )
+                except Exception as exc:
+                    form.add_error("file", str(exc))
+                    return render(request, self.template_name, {"form": form})
             try:
-                loc = form.cleaned_data.get("location") or StoreLocation.get_default()
-                stock_mode = form.cleaned_data.get("stock_mode") or "add"
                 res = import_products_from_file(
-                    form.cleaned_data["file"],
+                    uploaded,
                     user=request.user,
                     location=loc,
                     request=request,
@@ -558,7 +653,7 @@ class ProductImportExportView(RoleRequiredMixin, View):
                 )
                 msg = (
                     f"Import complete: {res['created']} variants created, {res['updated']} updated, "
-                    f"{res['stock_cartons_added']} cartons ({res['stock_pairs_added']} pairs) added."
+                    f"{res['stock_cartons_added']} cartons ({res['stock_dozens_added']} dozen / {res['stock_pairs_added']} pairs) added."
                 )
                 if res["missing_price_count"]:
                     msg += f" Note: {res['missing_price_count']} rows had blank prices (set to 0.000 KD)."
@@ -585,11 +680,11 @@ class LowStockListView(RoleRequiredMixin, ListView):
         status_filter = self.request.GET.get("filter", "").strip()
         if status_filter == "out":
             return get_out_of_stock_variants().order_by("product__description", "sku")
-        return get_low_stock_variants().order_by("calculated_stock", "product__description", "sku")
+        return get_low_stock_variants().order_by("calculated_pairs", "product__description", "sku")
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx["low_count"] = get_low_stock_variants().filter(Q(calculated_stock__gt=0) | Q(calculated_pairs__gt=0)).count()
+        ctx["low_count"] = get_low_stock_variants().filter(calculated_pairs__gt=0).count()
         ctx["out_count"] = get_out_of_stock_variants().count()
         return ctx
 

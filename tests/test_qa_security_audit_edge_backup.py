@@ -261,4 +261,4 @@ def test_phase18_isolated_backup_and_restore_roundtrip(db, owner_user, tmp_path,
     assert sup.outstanding_balance == expected_sup_bal
     assert get_profit_and_loss() == expected_pnl
     _, _, stock_rows = report_stock()
-    assert any(r[1] == "RBAC-8-TAN" and r[5] == expected_stock for r in stock_rows)
+    assert any(r[2] == "RBAC-8-TAN" and r[10] == var.current_pairs for r in stock_rows)

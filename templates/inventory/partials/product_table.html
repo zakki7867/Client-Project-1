@@ -5,13 +5,13 @@
       <tr>
         <th class="px-4 py-3 font-semibold">{% trans "Description" %}</th>
         <th class="px-4 py-3 font-semibold">{% trans "Model Number" %}</th>
-        <th class="px-4 py-3 font-semibold">{% trans "Category" %}</th>
-        <th class="px-4 py-3 font-semibold text-right">{% trans "Carton" %}</th>
-        <th class="px-4 py-3 font-semibold text-right">{% trans "Pairs" %}</th>
+        <th class="px-4 py-3 font-semibold">{% trans "Purchase UOM" %}</th>
+        <th class="px-4 py-3 font-semibold text-right">{% trans "Available Dozen" %}</th>
+        <th class="px-4 py-3 font-semibold text-right">{% trans "Available Pairs" %}</th>
         {% if user.is_owner or user.is_manager or user.is_storekeeper %}
-        <th class="px-4 py-3 font-semibold text-right">{% trans "Cost Price" %}</th>
+        <th class="px-4 py-3 font-semibold text-right">{% trans "Purchase / Carton" %}</th>
         {% endif %}
-        <th class="px-4 py-3 font-semibold text-right">{% trans "Selling Price" %}</th>
+        <th class="px-4 py-3 font-semibold text-right">{% trans "Sell / Dozen" %}</th>
         <th class="px-4 py-3 font-semibold">{% trans "Status" %}</th>
         <th class="px-4 py-3 font-semibold text-right">{% trans "Actions" %}</th>
       </tr>
@@ -21,24 +21,33 @@
       <tr class="hover:bg-slate-50">
         <td class="px-4 py-3">
           <a href="{% url 'inventory:product_detail' v.product_id %}" class="font-semibold text-sky-700 hover:underline">{{ v.product.description }}</a>
-          <div class="text-xs text-slate-400 font-mono">{{ v.sku }}</div>
+          <div class="text-xs text-slate-400 font-mono">{{ v.sku }}{% if v.product.product_code %} &middot; {{ v.product.product_code }}{% endif %}</div>
         </td>
         <td class="px-4 py-3 font-mono font-semibold text-slate-800">{{ v.product.style_code|default:v.sku }}</td>
-        <td class="px-4 py-3">{{ v.product.category.name }}</td>
-        <td class="px-4 py-3 text-right font-bold text-slate-900">{{ v.current_stock }}</td>
-        <td class="px-4 py-3 text-right">
+        <td class="px-4 py-3 whitespace-nowrap">
+          <span class="font-medium text-slate-800">{{ v.purchase_uom_display }}</span>
+          <div class="text-[11px] text-slate-400">{{ v.units_per_degen }} {% trans "pairs/ctn" %}</div>
+        </td>
+        <td class="px-4 py-3 text-right font-bold text-slate-900 whitespace-nowrap">
+          {{ v.available_dozens }} {% trans "Doz" %}
+          {% if v.loose_pairs %}<div class="text-[11px] font-normal text-slate-500">+{{ v.loose_pairs }} {% trans "prs" %}</div>{% endif %}
+        </td>
+        <td class="px-4 py-3 text-right whitespace-nowrap">
           <span class="font-semibold text-slate-800">{{ v.current_pairs }}</span>
-          <div class="text-[11px] text-slate-400">{{ v.units_per_degen }} {% trans "pairs/carton" %}</div>
+          <div class="text-[11px] text-slate-400">{{ v.available_cartons_equiv }} {% trans "full ctn" %}</div>
         </td>
         {% if user.is_owner or user.is_manager or user.is_storekeeper %}
-        <td class="px-4 py-3 text-right whitespace-nowrap">{{ store_settings.currency_symbol|default:"KD" }} {{ v.cost_price }}</td>
+        <td class="px-4 py-3 text-right whitespace-nowrap">
+          <div>{{ store_settings.currency_symbol|default:"KD" }} {{ v.cost_price }}</div>
+          <div class="text-[11px] text-slate-400">{{ store_settings.currency_symbol|default:"KD" }} {{ v.cost_per_dozen }} / doz</div>
+        </td>
         {% endif %}
         <td class="px-4 py-3 text-right font-semibold whitespace-nowrap">{{ store_settings.currency_symbol|default:"KD" }} {{ v.wholesale_price }}</td>
         <td class="px-4 py-3 whitespace-nowrap">
           {% if v.is_out_of_stock %}
           <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-800">{% trans "Out of Stock" %}</span>
           {% elif v.is_low_stock %}
-          <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">{% trans "Low Stock" %} (≤{{ v.reorder_level }})</span>
+          <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">{% trans "Low Stock" %} (≤{{ v.reorder_level }} {% trans "Doz" %})</span>
           {% elif v.product.status == 'INACTIVE' or not v.is_active %}
           <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">{% trans "Inactive" %}</span>
           {% else %}

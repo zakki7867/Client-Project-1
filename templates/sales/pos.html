@@ -5,7 +5,7 @@
 <div class="mb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
   <div>
     <h1 class="text-2xl font-bold text-slate-900">{% trans "Wholesale Billing / POS" %}</h1>
-    <p class="text-sm text-slate-500">{% trans "Search by description, model number (HA-11), or SKU and bill by Degen/Carton" %}</p>
+    <p class="text-sm text-slate-500">{% trans "Search by description, model number (621-1), or SKU and sell by DOZEN (1 Dozen = 12 Pairs)" %}</p>
   </div>
   <div class="flex flex-wrap items-center gap-2">
     <button type="button" onclick="posOpenCustomerModal()" class="px-3 py-2 bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 rounded-lg text-sm font-semibold">{% trans "+ New Customer" %}</button>
@@ -17,7 +17,7 @@
 <div class="mb-4 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 flex flex-wrap gap-x-4 gap-y-1">
   <span><kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded font-mono text-[11px]">/</kbd> {% trans "Search" %}</span>
   <span><kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded font-mono text-[11px]">Enter</kbd> {% trans "Quick-Add" %}</span>
-  <span><kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded font-mono text-[11px]">+</kbd> / <kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded font-mono text-[11px]">-</kbd> {% trans "Degen Qty" %}</span>
+  <span><kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded font-mono text-[11px]">+</kbd> / <kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded font-mono text-[11px]">-</kbd> {% trans "Dozen Qty" %}</span>
   <span><kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded font-mono text-[11px]">Del</kbd> {% trans "Remove Row" %}</span>
   <span><kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded font-mono text-[11px]">Ctrl+Enter</kbd> {% trans "Issue Invoice" %}</span>
   <span><kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded font-mono text-[11px]">F9</kbd> {% trans "Issue & Print Bill" %}</span>
@@ -88,10 +88,10 @@
         <table class="w-full text-sm">
           <thead class="bg-slate-50 text-slate-600 text-xs">
             <tr>
-              <th class="p-2 text-left">{% trans "Description" %}</th>
-              <th class="p-2 text-right">{% trans "Qty (Pairs)" %}</th>
-              <th class="p-2 text-left">{% trans "Degen" %}</th>
-              <th class="p-2 text-left">{% trans "Price / Degen" %}</th>
+              <th class="p-2 text-left">{% trans "Description / Model" %}</th>
+              <th class="p-2 text-left">{% trans "Sales Qty (Dozen)" %}</th>
+              <th class="p-2 text-right">{% trans "Total Pairs" %}</th>
+              <th class="p-2 text-left">{% trans "Price / Dozen" %}</th>
               <th class="p-2 text-left">{% trans "Disc %" %}</th>
               <th class="p-2 text-right">{% trans "Total (KD)" %}</th>
               <th class="p-2"></th>
@@ -200,5 +200,5 @@
   </div>
 </div>
 
-<script src="{% static 'js/pos.js' %}"></script>
+<script src="{% static 'js/pos.js' %}?v=2"></script>
 {% endblock %}

@@ -76,7 +76,9 @@ def test_one_step_product_create_degen_math_and_stock_movements(client, owner_us
 
     cust = Customer.objects.create(name="Al-Rai Footwear Co.", phone="+96599887766")
     create_invoice(customer=cust, items_data=[{"variant": var, "quantity": 2}], user=owner_user, issue_now=True)
-    assert var.current_stock == 58
+    # 60 cartons * 24 pairs = 1440 pairs; sold 2 dozen = 24 pairs -> 1416 pairs (118 dozen)
+    assert var.current_pairs == 1416
+    assert var.available_dozens == 118
 
     # Adjustment logs previous_stock and new_stock accurately
     mv_adj = record_stock_movement(
@@ -87,9 +89,11 @@ def test_one_step_product_create_degen_math_and_stock_movements(client, owner_us
         reason="Box damage write-off",
         user=owner_user,
     )
-    assert mv_adj.previous_stock == 58
-    assert mv_adj.new_stock == 55
-    assert var.current_stock == 55
+    assert mv_adj.previous_stock == 60
+    assert mv_adj.new_stock == 57
+    assert mv_adj.new_pairs == 1344
+    assert var.current_stock == 57
+    assert var.current_pairs == 1344
 
     # Low-stock vs Out-of-stock filters (var12 has 5 <= reorder_level 10 -> low; var_zero has 0 -> out)
     var_zero = ProductVariant.objects.create(
@@ -151,8 +155,8 @@ def test_exact_268_kwd_wholesale_billing_words_print_pdf_and_signature(client, o
     assert amount_in_words_kwd(Decimal("125.500")) == "One Hundred and Twenty-Five Kuwaiti Dinars and Five Hundred Fils Only"
 
     first_item = inv.items.get(model_no="HA-11")
-    assert first_item.units_per_degen == 24
-    assert first_item.pair_quantity == 48
+    assert first_item.units_per_degen == 12
+    assert first_item.pair_quantity == 24  # 2 Dozen * 12 pairs/dozen
     assert first_item.line_total == Decimal("52.000")
 
     # Print HTML verification
@@ -305,11 +309,11 @@ def test_cash_vs_credit_invoice_quick_add_draft_edit_cancel_and_reports(client, 
     assert draft.grand_total == Decimal("75.000")
 
     # 6. Cancelled invoice restores stock with CANCELLED_INVOICE movement
-    stock_before_cancel = var.current_stock
+    pairs_before_cancel = var.current_pairs
     inv_to_cancel = create_invoice(customer=cust, items_data=[{"variant": var, "quantity": 2}], user=owner_user, issue_now=True)
-    assert var.current_stock == stock_before_cancel - 2
+    assert var.current_pairs == pairs_before_cancel - 24
     cancel_invoice(invoice=inv_to_cancel, user=owner_user, reason="Order cancelled by buyer")
-    assert var.current_stock == stock_before_cancel
+    assert var.current_pairs == pairs_before_cancel
     assert StockMovement.objects.filter(
         variant=var,
         movement_type=StockMovement.MovementType.CANCELLED_INVOICE,
@@ -435,7 +439,7 @@ def test_direct_bill_printing_a4_thermal_pos_and_invoice_create(client, owner_us
         "Desert Boot",
         "DB-77",
         "Wholesale Boots",
-        "54",  # 3 cartons * 18 pairs/carton = 54 pairs
+        "36",  # 3 dozen * 12 pairs/dozen = 36 pairs
         "72.000",  # Grand Total
         "CASH INVOICE",
     ):
@@ -494,7 +498,7 @@ def test_direct_bill_printing_a4_thermal_pos_and_invoice_create(client, owner_us
     search_html = search_resp.content.decode()
     assert "DB-77" in search_html
     assert "Wholesale Boots" in search_html
-    assert "Carton" in search_html
+    assert "Dozen" in search_html
     assert "Pairs" in search_html
 
     pos_get = client.get(reverse("sales:pos"))

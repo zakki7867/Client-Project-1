@@ -7,7 +7,7 @@ from django.views.generic import TemplateView
 from apps.accounts.models import User
 from apps.core.utils import money_round
 from apps.finance.services import get_ledger_book, get_period_summary, get_profit_and_loss
-from apps.inventory.models import Product, ProductVariant, StockMovement
+from apps.inventory.models import PAIRS_PER_DOZEN, Product, ProductVariant, StockMovement
 from apps.inventory.services import (
     get_low_stock_variants,
     get_out_of_stock_count,
@@ -51,12 +51,28 @@ class DashboardHomeView(LoginRequiredMixin, TemplateView):
                 }
             )
 
-        total_qty = StockMovement.objects.aggregate(t=Coalesce(Sum("signed_quantity"), Value(0)))["t"] or 0
         total_products = Product.objects.count()
+        total_cartons_purchased = (
+            StockMovement.objects.filter(
+                movement_type__in=[
+                    StockMovement.MovementType.OPENING_STOCK,
+                    StockMovement.MovementType.PURCHASE,
+                ]
+            ).aggregate(t=Coalesce(Sum("quantity"), Value(0)))["t"]
+            or 0
+        )
         total_pairs = sum(
             max(int(v.calculated_pairs or 0), 0)
             for v in ProductVariant.objects.with_stock()
         )
+        total_dozens_in_stock = total_pairs // PAIRS_PER_DOZEN
+        total_dozens_sold = (
+            InvoiceItem.objects.filter(
+                invoice__status__in=[Invoice.Status.ISSUED, Invoice.Status.PARTIAL, Invoice.Status.PAID]
+            ).aggregate(t=Coalesce(Sum("quantity"), Value(0)))["t"]
+            or 0
+        )
+        total_qty = total_dozens_in_stock
         today = summary["target_date"]
         todays_invoices_count = (
             Invoice.objects.filter(
@@ -103,7 +119,7 @@ class DashboardHomeView(LoginRequiredMixin, TemplateView):
         )
 
         low_stock_qs = get_low_stock_variants()
-        low_stock_items = list(low_stock_qs.order_by("calculated_stock", "sku")[:6])
+        low_stock_items = list(low_stock_qs.order_by("calculated_pairs", "sku")[:6])
 
         pending_customer_invoices = []
         if can_view_receivables:
@@ -140,6 +156,9 @@ class DashboardHomeView(LoginRequiredMixin, TemplateView):
                 "todays_gross_profit": todays_pnl["gross_profit"] if todays_pnl else None,
                 "todays_net_profit": todays_pnl["net_profit"] if todays_pnl else None,
                 "total_products": total_products,
+                "total_cartons_purchased": int(total_cartons_purchased),
+                "total_dozens_in_stock": int(total_dozens_in_stock),
+                "total_dozens_sold": int(total_dozens_sold),
                 "inventory_qty": int(total_qty),
                 "inventory_pairs": int(total_pairs),
                 "todays_invoices_count": todays_invoices_count,

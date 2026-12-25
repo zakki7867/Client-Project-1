@@ -5,7 +5,12 @@
 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
   <div>
     <h1 class="text-2xl font-bold text-slate-900">{{ variant.product.description }} ({{ variant.sku }})</h1>
-    <p class="text-sm text-slate-500">{% trans "Model Number:" %} <span class="font-mono font-semibold">{{ variant.product.style_code|default:variant.sku }}</span> &middot; {% trans "Category:" %} <strong>{{ variant.product.category.name }}</strong> &middot; {% trans "Current Stock:" %} <span class="font-bold text-slate-900">{{ variant.current_stock }} {% trans "Carton" %} ({{ variant.current_pairs }} {% trans "Pairs" %})</span></p>
+    <p class="text-sm text-slate-500">{% trans "Model Number:" %} <span class="font-mono font-semibold">{{ variant.product.style_code|default:variant.sku }}</span> &middot; {% trans "Purchase UOM:" %} <strong>{{ variant.purchase_uom_display }}</strong> &middot; {% trans "Available:" %} <span class="font-bold text-slate-900">{{ variant.available_stock_display }}</span></p>
+    <div class="mt-2 flex flex-wrap gap-3 text-xs">
+      <span class="px-2.5 py-1 rounded bg-slate-100 text-slate-700">{% trans "Purchased:" %} <strong>{{ stock_totals.total_cartons_purchased }} Ctn</strong> ({{ stock_totals.total_dozens_purchased }} Doz / {{ stock_totals.total_pairs_purchased }} prs)</span>
+      <span class="px-2.5 py-1 rounded bg-sky-50 text-sky-800">{% trans "Sold:" %} <strong>{{ stock_totals.total_dozens_sold }} Doz</strong> ({{ stock_totals.total_pairs_sold }} prs)</span>
+      <span class="px-2.5 py-1 rounded bg-emerald-50 text-emerald-800">{% trans "Remaining:" %} <strong>{{ stock_totals.available_dozens }} Doz</strong> ({{ stock_totals.available_pairs }} prs)</span>
+    </div>
   </div>
   <div class="flex gap-2">
     <a href="{% url 'inventory:product_detail' variant.product_id %}" class="px-3.5 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">{% trans "Back to Product" %}</a>

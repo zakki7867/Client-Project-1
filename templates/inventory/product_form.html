@@ -20,6 +20,12 @@
         </div>
         {% endfor %}
       </div>
+      <div id="carton-calc-preview" class="hidden rounded-lg bg-sky-50 border border-sky-200 px-4 py-3 text-xs text-sky-900 grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div><div class="text-sky-600 font-semibold">{% trans "Carton Config" %}</div><div id="calc-uom" class="font-bold text-sm">—</div></div>
+        <div><div class="text-sky-600 font-semibold">{% trans "Total Dozens" %}</div><div id="calc-dozens" class="font-bold text-sm">0 Dozen</div></div>
+        <div><div class="text-sky-600 font-semibold">{% trans "Total Pairs" %}</div><div id="calc-pairs" class="font-bold text-sm">0 Pairs</div></div>
+        <div><div class="text-sky-600 font-semibold">{% trans "Est. Cost / Dozen" %}</div><div id="calc-cost-doz" class="font-bold text-sm">—</div></div>
+      </div>
       <div class="flex gap-3 pt-2">
         <button type="submit" class="px-5 py-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-sm font-semibold">{% trans "Save Product" %}</button>
         <a href="{% url 'inventory:product_list' %}" class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-sm font-semibold">{% trans "Cancel" %}</a>
@@ -60,29 +66,85 @@
 
 <script>
 (function() {
+  const dpcEl = document.getElementById("id_dozens_per_carton");
+  const uomEl = document.getElementById("id_purchase_uom");
   const perCartonEl = document.getElementById("id_units_per_degen");
   const cartonEl = document.getElementById("id_opening_stock") || document.getElementById("id_carton_stock");
   const pairsEl = document.getElementById("id_opening_pairs") || document.getElementById("id_pairs_stock");
-  if (!perCartonEl || !cartonEl || !pairsEl) return;
-  let manualPairsOverride = pairsEl.value !== "" && pairsEl.id === "id_pairs_stock";
-  pairsEl.addEventListener("input", () => {
-    manualPairsOverride = pairsEl.value.trim() !== "";
-  });
+  const costEl = document.getElementById("id_cost_price");
+  const boxEl = document.getElementById("carton-calc-preview");
+  let manualPairsOverride = Boolean(pairsEl && pairsEl.value !== "" && pairsEl.id === "id_pairs_stock");
+
+  if (pairsEl) {
+    pairsEl.addEventListener("input", () => {
+      manualPairsOverride = pairsEl.value.trim() !== "";
+      updateSummary();
+    });
+  }
+
+  function updateSummary() {
+    if (!perCartonEl || !boxEl) return;
+    const ppc = Math.max(parseInt(perCartonEl.value || "24", 10), 1);
+    const dpc = ppc % 12 === 0 ? ppc / 12 : Number((ppc / 12).toFixed(2));
+    const cartons = cartonEl ? Math.max(parseInt(cartonEl.value || "0", 10) || 0, 0) : 0;
+    const totalPairs = manualPairsOverride && pairsEl && pairsEl.value.trim() !== ""
+      ? Math.max(parseInt(pairsEl.value || "0", 10) || 0, 0)
+      : cartons * ppc;
+    const totalDozens = Math.floor(totalPairs / 12);
+    const loose = totalPairs % 12;
+
+    boxEl.classList.remove("hidden");
+    const uomText = (uomEl && uomEl.value.trim()) ? uomEl.value.trim() : `CTN-${dpc} Dozen`;
+    document.getElementById("calc-uom").textContent = `${uomText} (${ppc} prs/ctn)`;
+    document.getElementById("calc-dozens").textContent = loose ? `${totalDozens} Dozen + ${loose} prs` : `${totalDozens} Dozen`;
+    document.getElementById("calc-pairs").textContent = `${totalPairs} Pairs`;
+    const costVal = costEl ? parseFloat(costEl.value || "0") : NaN;
+    document.getElementById("calc-cost-doz").textContent = (!Number.isNaN(costVal) && costVal > 0 && dpc > 0)
+      ? `KD ${(costVal * 12 / ppc).toFixed(3)} / doz`
+      : "—";
+  }
+
+  function syncFromDozens() {
+    if (!dpcEl || !perCartonEl) return;
+    const dpc = parseInt(dpcEl.value || "0", 10);
+    if (!Number.isNaN(dpc) && dpc >= 1) {
+      perCartonEl.value = String(dpc * 12);
+      if (uomEl) uomEl.value = `CTN-${dpc} Dozen`;
+      syncPairs();
+    }
+    updateSummary();
+  }
+
+  function syncFromPairsPerCarton() {
+    if (!perCartonEl) return;
+    const ppc = Math.max(parseInt(perCartonEl.value || "24", 10), 1);
+    if (dpcEl && ppc % 12 === 0) {
+      dpcEl.value = String(ppc / 12);
+      if (uomEl) uomEl.value = `CTN-${ppc / 12} Dozen`;
+    }
+    syncPairs();
+    updateSummary();
+  }
+
   function syncPairs() {
-    if (manualPairsOverride) return;
+    if (!perCartonEl || !cartonEl || !pairsEl || manualPairsOverride) return;
     const cartons = parseInt(cartonEl.value || "0", 10);
     const ppc = Math.max(parseInt(perCartonEl.value || "24", 10), 1);
     if (!Number.isNaN(cartons) && cartons >= 0) {
       pairsEl.value = cartons > 0 ? String(cartons * ppc) : "";
     }
   }
-  cartonEl.addEventListener("input", () => {
+
+  if (dpcEl) dpcEl.addEventListener("input", syncFromDozens);
+  if (perCartonEl) perCartonEl.addEventListener("input", syncFromPairsPerCarton);
+  if (cartonEl) cartonEl.addEventListener("input", () => {
     manualPairsOverride = false;
     syncPairs();
+    updateSummary();
   });
-  perCartonEl.addEventListener("input", () => {
-    if (!manualPairsOverride) syncPairs();
-  });
+  if (uomEl) uomEl.addEventListener("input", updateSummary);
+  if (costEl) costEl.addEventListener("input", updateSummary);
+  updateSummary();
 })();
 </script>
 {% endblock %}

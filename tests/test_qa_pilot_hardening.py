@@ -281,7 +281,8 @@ def test_ux_refinements_sidebar_dashboard_pos_and_grouped_reports(
     for expected in (
         "Today's Wholesale Sales",
         "Today's Net:",
-        "Products & Available Stock",
+        "Stock Available (Dozens & Pairs)",
+        "Cartons Purchased / Dozens Sold",
         "Low-Stock & Out-of-Stock Alerts",
         "Pending Customer Payments",
         "Stock Value by Category",

@@ -31,10 +31,14 @@ function posGetActiveRow() {
   return rows.length ? rows[rows.length - 1] : null;
 }
 
-function posAddItem(variantId, sku, label, stock, unitsPerDegen, wholesalePrice) {
+const PAIRS_PER_DOZEN = 12;
+
+function posAddItem(variantId, sku, label, availDozens, availPairs, unitsPerCarton, wholesalePrice, modelNo, purchaseUom) {
   const body = document.getElementById("pos-cart-body");
   const existing = document.getElementById(`pos-row-${variantId}`);
-  const upd = Math.max(parseInt(unitsPerDegen || "24", 10), 1);
+  const maxDoz = Math.max(parseInt(availDozens || "0", 10), 0);
+  const pairsAvail = parseInt(availPairs || "0", 10);
+  const ppc = Math.max(parseInt(unitsPerCarton || "24", 10), 1);
   if (existing) {
     const qtyInput = existing.querySelector('input[name="qty"]');
     qtyInput.value = parseInt(qtyInput.value || "1", 10) + 1;
@@ -43,21 +47,25 @@ function posAddItem(variantId, sku, label, stock, unitsPerDegen, wholesalePrice)
     return;
   }
   const canEditPrice = document.getElementById("pos-form")?.dataset.canEditPrice === "1";
-  const stockLabel = document.getElementById("pos-form")?.dataset.labelStock || "Stock";
+  const stockLabel = document.getElementById("pos-form")?.dataset.labelStock || "Available";
   const readonlyAttr = canEditPrice ? "" : "readonly";
+  const modelText = modelNo ? ` [${posEscapeHtml(modelNo)}]` : "";
+  const uomText = purchaseUom ? ` &middot; ${posEscapeHtml(purchaseUom)}` : ` &middot; ${ppc} pairs/ctn`;
   const tr = document.createElement("tr");
   tr.id = `pos-row-${variantId}`;
-  tr.dataset.unitsPerDegen = String(upd);
+  tr.dataset.availDozens = String(maxDoz);
+  tr.dataset.availPairs = String(pairsAvail);
   tr.className = "border-b border-slate-100 cursor-pointer";
   tr.addEventListener("click", () => posSetActiveRow(tr));
   tr.innerHTML = `
     <td class="p-2 text-xs">
       <input type="hidden" name="variant_id" value="${posEscapeHtml(variantId)}" />
-      <div class="font-semibold text-slate-900">${posEscapeHtml(label)}</div>
-      <div class="font-mono text-slate-400">${posEscapeHtml(sku)} &middot; ${posEscapeHtml(stockLabel)}: ${posEscapeHtml(stock)} Carton (${upd} pairs/carton)</div>
+      <div class="font-semibold text-slate-900">${posEscapeHtml(label)}${modelText}</div>
+      <div class="font-mono text-slate-400">${posEscapeHtml(sku)}${uomText}</div>
+      <div class="text-[11px] font-semibold ${pairsAvail <= 0 ? 'text-rose-600' : 'text-emerald-700'} pos-stock-hint">${posEscapeHtml(stockLabel)}: ${maxDoz} Dozen (${pairsAvail} Pairs)</div>
     </td>
-    <td class="p-2 text-right font-mono text-xs text-slate-600 pos-pairs-cell">${upd}</td>
     <td class="p-2 w-20"><input type="number" name="qty" min="1" value="1" onfocus="posSetActiveRow(this.closest('tr'))" oninput="posRecalc()" /></td>
+    <td class="p-2 text-right font-mono text-xs text-slate-700 font-semibold pos-pairs-cell">${PAIRS_PER_DOZEN}</td>
     <td class="p-2 w-28"><input type="number" step="0.001" min="0" name="unit_price" value="${posEscapeHtml(wholesalePrice)}" ${readonlyAttr} onfocus="posSetActiveRow(this.closest('tr'))" oninput="posRecalc()" /></td>
     <td class="p-2 w-20"><input type="number" step="0.01" min="0" max="100" name="discount_percent" value="0" onfocus="posSetActiveRow(this.closest('tr'))" oninput="posRecalc()" /></td>
     <td class="p-2 text-right font-semibold pos-line-total">${posEscapeHtml(wholesalePrice)}</td>
@@ -163,10 +171,28 @@ function posUpdateBalance() {
 function posRecalc() {
   let total = 0;
   document.querySelectorAll("#pos-cart-body tr").forEach((tr) => {
-    const qty = parseFloat(tr.querySelector('input[name="qty"]')?.value || "0");
-    const upd = parseInt(tr.dataset.unitsPerDegen || "24", 10);
+    const qtyInput = tr.querySelector('input[name="qty"]');
+    const qty = parseFloat(qtyInput?.value || "0");
+    const reqPairs = Math.round(qty) * PAIRS_PER_DOZEN;
+    const availPairs = parseInt(tr.dataset.availPairs || "0", 10);
     const pairsCell = tr.querySelector(".pos-pairs-cell");
-    if (pairsCell) pairsCell.textContent = String(Math.round(qty) * upd);
+    if (pairsCell) pairsCell.textContent = String(reqPairs);
+    const stockHint = tr.querySelector(".pos-stock-hint");
+    if (stockHint) {
+      const stockLabel = document.getElementById("pos-form")?.dataset.labelStock || "Available";
+      const availDoz = Math.max(parseInt(tr.dataset.availDozens || "0", 10), 0);
+      if (reqPairs > availPairs) {
+        stockHint.textContent = `Insufficient stock! ${stockLabel}: ${availDoz} Dozen (${availPairs} Pairs), Requested: ${Math.round(qty)} Dozen (${reqPairs} Pairs)`;
+        stockHint.className = "text-[11px] font-bold text-rose-600 pos-stock-hint";
+        qtyInput?.classList.add("border-rose-500", "bg-rose-50");
+      } else {
+        const remPairs = availPairs - reqPairs;
+        const remDoz = Math.floor(remPairs / PAIRS_PER_DOZEN);
+        stockHint.textContent = `${stockLabel}: ${availDoz} Dozen (${availPairs} Pairs) → After sale: ${remDoz} Dozen (${remPairs} Pairs)`;
+        stockHint.className = "text-[11px] font-semibold text-emerald-700 pos-stock-hint";
+        qtyInput?.classList.remove("border-rose-500", "bg-rose-50");
+      }
+    }
     const price = parseFloat(tr.querySelector('input[name="unit_price"]')?.value || "0");
     const discPct = parseFloat(tr.querySelector('input[name="discount_percent"]')?.value || "0");
     const net = qty * price * (1 - discPct / 100);

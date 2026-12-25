@@ -141,14 +141,19 @@ def receive_goods(
         total += line_total
         disc_total += disc
 
+        received_pairs = qty * int(variant.units_per_degen)
         record_stock_movement(
             variant=variant,
             location=resolved_loc,
             movement_type=StockMovement.MovementType.PURCHASE,
             quantity=qty,
+            pair_quantity=received_pairs,
             reference=f"GRN:{grn.grn_number}",
-            reason="Stock Received",
-            notes=f"Received {qty} Degen from {supplier.name}" + (f" (damaged: {damaged}, missing: {missing})" if (damaged or missing) else ""),
+            reason="Stock Received (Carton)",
+            notes=(
+                f"Received {qty} Carton(s) ({received_pairs} Pairs) from {supplier.name}"
+                + (f" (damaged: {damaged}, missing: {missing})" if (damaged or missing) else "")
+            ),
             user=user,
             request=request,
         )
@@ -238,14 +243,16 @@ def create_purchase_return(
         )
         total += line_total
 
+        returned_pairs = qty * int(variant.units_per_degen)
         record_stock_movement(
             variant=variant,
             location=resolved_loc,
             movement_type=StockMovement.MovementType.PURCHASE_RETURN,
             quantity=qty,
+            pair_quantity=returned_pairs,
             reference=f"PRET:{pr.return_number}",
-            reason=reason or "Purchase Return",
-            notes=reason or f"Returned to {supplier.name}",
+            reason=reason or "Purchase Return (Carton)",
+            notes=reason or f"Returned {qty} Carton(s) ({returned_pairs} Pairs) to {supplier.name}",
             user=user,
             request=request,
         )

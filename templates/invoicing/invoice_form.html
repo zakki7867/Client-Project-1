@@ -38,14 +38,14 @@
 
     <div>
       <div class="flex items-center justify-between mb-2">
-        <h2 class="font-semibold text-slate-800">{% trans "Wholesale Line Items (Degen)" %}</h2>
+        <h2 class="font-semibold text-slate-800">{% trans "Wholesale Line Items (Sold in Dozens — 1 Dozen = 12 Pairs)" %}</h2>
         <button type="button" onclick="addFormsetRow('items', 'inv-items-body', 'inv-empty-row')" class="px-3 py-1.5 bg-slate-800 text-white rounded text-xs font-semibold">{% trans "+ Add Row" %}</button>
       </div>
       {{ formset.management_form }}
       <div class="overflow-x-auto border border-slate-200 rounded-lg">
         <table class="w-full text-sm">
           <thead class="bg-slate-50 text-slate-600">
-            <tr><th class="px-3 py-2 text-left">{% trans "Product / SKU" %}</th><th class="px-3 py-2 text-left w-28">{% trans "Degen Qty" %}</th><th class="px-3 py-2 text-left w-36">{% trans "Price / Degen (KD)" %}</th><th class="px-3 py-2 text-left w-28">{% trans "Disc %" %}</th></tr>
+            <tr><th class="px-3 py-2 text-left">{% trans "Product / Model / SKU" %}</th><th class="px-3 py-2 text-left w-28">{% trans "Dozen Qty" %}</th><th class="px-3 py-2 text-left w-36">{% trans "Price / Dozen (KD)" %}</th><th class="px-3 py-2 text-left w-28">{% trans "Disc %" %}</th></tr>
           </thead>
           <tbody id="inv-items-body">
             {% for f in formset %}

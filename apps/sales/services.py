@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from apps.core.models import StoreLocation
 from apps.core.utils import money_round, next_sequence_number
-from apps.inventory.models import StockMovement
+from apps.inventory.models import PAIRS_PER_DOZEN, StockMovement
 from apps.inventory.services import record_stock_movement
 from apps.invoicing.services import create_credit_note, create_invoice, issue_refund
 from .models import SalesExchange, SalesOrder, SalesOrderItem, SalesReturn, SalesReturnItem
@@ -53,10 +53,10 @@ def create_sales_order(
             raise ValidationError(f"Variant {variant.sku} is inactive or archived.")
         qty = int(row["quantity"])
         if qty <= 0:
-            raise ValidationError("Degen quantity must be at least 1.")
+            raise ValidationError("Sales quantity (Dozens) must be at least 1.")
         unit_price = money_round(row.get("unit_price") if row.get("unit_price") is not None else variant.wholesale_price)
         if unit_price < Decimal("0.000"):
-            raise ValidationError(f"Price per Degen for {variant.sku} cannot be negative.")
+            raise ValidationError(f"Price per Dozen for {variant.sku} cannot be negative.")
         disc_pct = Decimal(str(row.get("discount_percent") or "0.00"))
         gross = money_round(Decimal(qty) * unit_price)
         disc_amt = money_round(gross * disc_pct / Decimal("100.00"))
@@ -176,14 +176,21 @@ def process_sales_return(
             line_total=line_total,
         )
 
+        # Calculate exact pairs to restore based on original invoice line (dozen-based: 12 pairs/doz).
+        if inv_item.quantity > 0 and inv_item.pair_quantity > 0:
+            return_pairs = int(round(inv_item.pair_quantity * qty / inv_item.quantity))
+        else:
+            return_pairs = qty * PAIRS_PER_DOZEN
+
         record_stock_movement(
             variant=variant,
             location=loc,
             movement_type=StockMovement.MovementType.SALE_RETURN,
-            quantity=qty,
+            quantity=0,
+            pair_quantity=return_pairs,
             reference=f"SRET:{sr.return_number}",
-            reason=reason or "Sales Return",
-            notes=reason or f"Sales return against {invoice.invoice_number}",
+            reason=reason or "Sales Return (Dozen)",
+            notes=reason or f"Sales return {qty} Dozen ({return_pairs} Pairs) against {invoice.invoice_number}",
             user=user,
             request=request,
         )
@@ -192,10 +199,11 @@ def process_sales_return(
                 variant=variant,
                 location=loc,
                 movement_type=StockMovement.MovementType.DAMAGE,
-                quantity=qty,
+                quantity=0,
+                pair_quantity=return_pairs,
                 reference=f"SRET:{sr.return_number}",
                 reason="Damaged on Return",
-                notes=f"Returned damaged against {invoice.invoice_number}",
+                notes=f"Returned damaged {qty} Dozen ({return_pairs} Pairs) against {invoice.invoice_number}",
                 user=user,
                 request=request,
             )

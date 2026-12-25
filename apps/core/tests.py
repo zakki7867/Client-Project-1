@@ -99,7 +99,7 @@ def test_kuwait_wholesale_no_tax_kwd_3_decimals_and_words(owner_user):
     assert isinstance(inv.grand_total, Decimal)
     assert inv.grand_total == Decimal("52.000")
     assert inv.grand_total.as_tuple().exponent == -3
-    assert inv.items.first().pair_quantity == 48
+    assert inv.items.first().pair_quantity == 24  # 2 Dozen * 12 pairs/dozen
     assert amount_in_words_kwd(Decimal("268.000")) == "Two Hundred and Sixty-Eight Kuwaiti Dinars Only"
     assert amount_in_words_kwd(Decimal("52.250")) == "Fifty-Two Kuwaiti Dinars and Two Hundred and Fifty Fils Only"
     assert kd_fils_parts(Decimal("268.000")) == ("268", "000")

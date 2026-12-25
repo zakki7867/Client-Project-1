@@ -53,12 +53,21 @@
 </div>
 {% endif %}
 
-<!-- Row 2: Degen Inventory, Alerts & Receivables -->
+<!-- Row 2: Carton Purchase & Dozen Sales Inventory KPIs -->
 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
   <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-    <div class="text-xs font-semibold uppercase text-slate-400">{% trans "Products & Available Stock" %}</div>
-    <div class="mt-2 text-2xl font-bold text-slate-900">{{ inventory_qty }} {% trans "Degen" %}</div>
-    <div class="text-xs text-slate-500 mt-1">{{ total_products }} {% trans "products" %} &middot; {{ inventory_pairs }} {% trans "pairs" %}</div>
+    <div class="text-xs font-semibold uppercase text-slate-400">{% trans "Stock Available (Dozens & Pairs)" %}</div>
+    <div class="mt-2 text-2xl font-bold text-slate-900">{{ total_dozens_in_stock }} {% trans "Dozen" %}</div>
+    <div class="text-xs text-slate-500 mt-1">{{ total_pairs|default:inventory_pairs }} {% trans "pairs" %} &middot; {{ total_products }} {% trans "products" %}</div>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+    <div class="text-xs font-semibold uppercase text-slate-400">{% trans "Cartons Purchased / Dozens Sold" %}</div>
+    <div class="mt-2 text-xl font-bold text-slate-900">{{ total_cartons_purchased }} {% trans "Ctn" %} &middot; <span class="text-emerald-700">{{ total_dozens_sold }} {% trans "Doz Sold" %}</span></div>
+    <div class="text-xs text-slate-500 mt-1 space-x-2">
+      {% if user.can_access_purchases %}<a href="{% url 'purchases:grn_list' %}" class="text-sky-600 hover:underline">{% trans "Purchase History" %}</a>{% endif %}
+      {% if user.can_access_invoicing %}<a href="{% url 'invoicing:invoice_list' %}" class="text-sky-600 hover:underline">{% trans "Sales History" %}</a>{% endif %}
+      {% if user.can_access_reports %}<a href="{% url 'reports:detail' 'stock' %}" class="text-sky-600 hover:underline">{% trans "Stock Report" %}</a>{% endif %}
+    </div>
   </div>
   <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
     <div class="text-xs font-semibold uppercase text-slate-400">{% trans "Stock Alerts" %}</div>
@@ -116,7 +125,7 @@
         {% for tp in top_products %}
         <li class="py-2 flex justify-between">
           <span class="truncate pr-2">{{ tp.variant__product__description }} <span class="text-xs text-slate-400">({{ tp.variant__product__style_code|default:tp.variant__sku }})</span></span>
-          <span class="font-semibold shrink-0">{{ tp.units }} {% trans "Degen" %}</span>
+          <span class="font-semibold shrink-0">{{ tp.units }} {% trans "Doz" %}</span>
         </li>
         {% empty %}
         <li class="py-4 text-slate-400">{% trans "No sales yet." %}</li>
@@ -163,10 +172,10 @@
               <div class="font-medium text-slate-800">{{ v.product.description }}</div>
               <div class="text-xs text-slate-400 font-mono">{{ v.sku }}</div>
             </td>
-            <td class="py-2 text-right font-semibold {% if v.calculated_stock <= 0 %}text-rose-700{% else %}text-amber-700{% endif %}">
-              {{ v.calculated_stock }}
+            <td class="py-2 text-right font-semibold {% if v.is_out_of_stock %}text-rose-700{% else %}text-amber-700{% endif %}">
+              {{ v.available_dozens }} {% trans "Doz" %} <span class="text-xs font-normal text-slate-400">({{ v.current_pairs }}p)</span>
             </td>
-            <td class="py-2 text-right text-slate-500">{{ v.reorder_level }}</td>
+            <td class="py-2 text-right text-slate-500">{{ v.reorder_level }} {% trans "Doz" %}</td>
           </tr>
           {% empty %}
           <tr><td colspan="3" class="py-4 text-slate-400 text-center">{% trans "All tracked SKUs are above reorder level." %}</td></tr>

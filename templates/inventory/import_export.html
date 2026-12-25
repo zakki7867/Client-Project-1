@@ -34,8 +34,8 @@
       <div class="text-xs text-slate-500">{% trans "Cartons Added" %}</div>
     </div>
     <div class="bg-white rounded-lg border border-emerald-100 p-3">
-      <div class="text-2xl font-bold text-slate-900">{{ import_summary.stock_pairs_added }}</div>
-      <div class="text-xs text-slate-500">{% trans "Pairs Added" %}</div>
+      <div class="text-2xl font-bold text-slate-900">{{ import_summary.stock_dozens_added }} Doz / {{ import_summary.stock_pairs_added }}</div>
+      <div class="text-xs text-slate-500">{% trans "Dozens / Pairs Added" %}</div>
     </div>
     <div class="bg-white rounded-lg border border-emerald-100 p-3">
       <div class="text-2xl font-bold text-slate-500">{{ import_summary.skipped_blank }}</div>
@@ -54,13 +54,75 @@
 </div>
 {% endif %}
 
+{% if preview %}
+<div class="mb-6 bg-white border border-sky-200 rounded-xl shadow-sm p-5">
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+    <div>
+      <h2 class="text-lg font-bold text-slate-900">{% trans "Import Preview:" %} {{ preview_filename }}</h2>
+      <p class="text-xs text-slate-500">{% trans "Nothing has been saved yet. Review carton → dozen → pair conversions and duplicates before confirming." %}</p>
+    </div>
+    <form method="post" class="flex gap-2">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="confirm" />
+      <input type="hidden" name="preview_token" value="{{ preview_token }}" />
+      <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-bold">{% trans "Confirm & Import" %}</button>
+      <a href="{% url 'inventory:import_export' %}" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-sm font-semibold">{% trans "Cancel" %}</a>
+    </form>
+  </div>
+  <div class="grid grid-cols-2 sm:grid-cols-6 gap-2 mb-4 text-center text-xs">
+    <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-2"><div class="text-lg font-bold text-emerald-700">{{ preview.new_count }}</div><div>{% trans "New Rows" %}</div></div>
+    <div class="bg-sky-50 border border-sky-200 rounded-lg p-2"><div class="text-lg font-bold text-sky-700">{{ preview.match_existing_count }}</div><div>{% trans "Match Existing" %}</div></div>
+    <div class="bg-amber-50 border border-amber-200 rounded-lg p-2"><div class="text-lg font-bold text-amber-700">{{ preview.duplicate_count }}</div><div>{% trans "Duplicates Skipped" %}</div></div>
+    <div class="bg-rose-50 border border-rose-200 rounded-lg p-2"><div class="text-lg font-bold text-rose-700">{{ preview.error_count }}</div><div>{% trans "Errors" %}</div></div>
+    <div class="bg-slate-50 border border-slate-200 rounded-lg p-2"><div class="text-lg font-bold text-slate-900">{{ preview.total_cartons }}</div><div>{% trans "Cartons" %}</div></div>
+    <div class="bg-slate-50 border border-slate-200 rounded-lg p-2"><div class="text-lg font-bold text-slate-900">{{ preview.total_dozens }} Doz ({{ preview.total_pairs }}p)</div><div>{% trans "Converted Stock" %}</div></div>
+  </div>
+  <div class="overflow-x-auto max-h-96 border border-slate-200 rounded-lg">
+    <table class="w-full text-left text-xs">
+      <thead class="bg-slate-50 border-b border-slate-200 sticky top-0 text-slate-600">
+        <tr>
+          <th class="px-3 py-2">#</th>
+          <th class="px-3 py-2">{% trans "Status" %}</th>
+          <th class="px-3 py-2">{% trans "Product Name" %}</th>
+          <th class="px-3 py-2">{% trans "Model No." %}</th>
+          <th class="px-3 py-2">{% trans "Purchase UOM" %}</th>
+          <th class="px-3 py-2 text-right">{% trans "Cartons" %}</th>
+          <th class="px-3 py-2 text-right">{% trans "Dozens" %}</th>
+          <th class="px-3 py-2 text-right">{% trans "Pairs" %}</th>
+          <th class="px-3 py-2 text-right">{% trans "Cost" %}</th>
+          <th class="px-3 py-2 text-right">{% trans "Sell / Doz" %}</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for r in preview.rows %}
+        <tr>
+          <td class="px-3 py-1.5 text-slate-400">{{ r.row_num }}</td>
+          <td class="px-3 py-1.5 whitespace-nowrap">
+            <span class="px-2 py-0.5 rounded-full font-semibold {% if r.status == 'NEW' %}bg-emerald-100 text-emerald-800{% elif r.status == 'MATCH EXISTING' %}bg-sky-100 text-sky-800{% elif r.status == 'DUPLICATE' %}bg-amber-100 text-amber-800{% else %}bg-rose-100 text-rose-800{% endif %}">{{ r.status }}</span>
+          </td>
+          <td class="px-3 py-1.5">{% if r.error %}<span class="text-rose-600">{{ r.error }}</span>{% else %}{{ r.prod_desc }}{% endif %}</td>
+          <td class="px-3 py-1.5 font-mono">{{ r.model_no|default:"—" }}</td>
+          <td class="px-3 py-1.5">{{ r.purchase_uom|default:"—" }}</td>
+          <td class="px-3 py-1.5 text-right">{{ r.opening_cartons|default:"—" }}</td>
+          <td class="px-3 py-1.5 text-right font-semibold">{{ r.total_dozens|default:"—" }}</td>
+          <td class="px-3 py-1.5 text-right">{{ r.total_pairs|default:"—" }}</td>
+          <td class="px-3 py-1.5 text-right">{% if r.cost_blank %}<span class="text-amber-600">blank</span>{% else %}{{ r.cost }}{% endif %}</td>
+          <td class="px-3 py-1.5 text-right">{% if r.sell_blank %}<span class="text-amber-600">blank</span>{% else %}{{ r.wholesale }}{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
 <div class="grid grid-cols-1 lg:grid-cols-5 gap-6">
   <div class="lg:col-span-3 bg-white rounded-xl border border-slate-200 shadow-sm p-6">
     <h2 class="text-xl font-bold text-slate-900 mb-2">{% trans "Upload Excel Stock File" %}</h2>
     <div class="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg p-3 mb-4 space-y-1.5">
-      <div><strong>{% trans "Store Stock Sheet format (automatic):" %}</strong> <code>Article no | Carton / qty | Carton Per Dozen | Description | Cost price | selling price</code></div>
-      <div><strong>{% trans "Full ERP format (also supported):" %}</strong> <code>Description, Model Number, Category, Pairs Per Carton, Gender, SKU, Barcode, Cost, Wholesale, Reorder Level, Carton, Pairs</code></div>
-      <div class="text-slate-500">{% trans "Automatically skips blank rows, trims spaces, detects Category & Gender, converts Carton Per Dozen (×12 pairs), supports duplicate Article nos with different colors, and allows blank Cost/Selling prices." %}</div>
+      <div><strong>{% trans "Inventy-New-3 / Dual UOM format (recommended):" %}</strong> <code>Product Name | Purchase UOM | Default Sale UOM | Model Number | Quantity | Cost Price | Selling Price</code></div>
+      <div><strong>{% trans "Store Stock Sheet format (also supported):" %}</strong> <code>Article no | Carton / qty | Carton Per Dozen | Description | Cost price | selling price</code></div>
+      <div class="text-slate-500">{% trans "Supports any CTN-N Dozen UOM (CTN-1, CTN-2, CTN-3, CTN-4, ...), preserves original names/models, never invents missing codes or prices, detects duplicates, and previews conversions before saving." %}</div>
     </div>
     <form method="post" enctype="multipart/form-data" class="space-y-4">
       {% csrf_token %}
@@ -73,7 +135,8 @@
       </div>
       {% endfor %}
       <div class="flex flex-wrap items-center gap-3 pt-1">
-        <button type="submit" class="px-5 py-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-sm font-bold">{% trans "Upload & Auto-Import Products" %}</button>
+        <button type="submit" name="action" value="preview" class="px-5 py-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-sm font-bold">{% trans "Preview Import" %}</button>
+        <button type="submit" name="action" value="import" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold">{% trans "Upload & Auto-Import" %}</button>
         <a href="?template=xlsx" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-sm font-semibold">{% trans "Download Sample Excel" %}</a>
       </div>
     </form>

@@ -70,7 +70,7 @@ def billing_setup(db, store_settings, owner_user):
 def test_wholesale_no_tax_degen_billing_and_fy_numbering(billing_setup, billing_user):
     variant, local_cust, inter_cust = billing_setup
 
-    # 10 Degen @ 26.000 KD = 260.000 KD (0 tax, 240 pairs)
+    # 10 Dozen @ 26.000 KD = 260.000 KD (0 tax, 120 pairs deducted from 50 cartons = 1200 pairs)
     inv1 = create_invoice(
         customer=local_cust,
         invoice_type=Invoice.InvoiceType.CREDIT,
@@ -81,13 +81,13 @@ def test_wholesale_no_tax_degen_billing_and_fy_numbering(billing_setup, billing_
     assert inv1.invoice_number == "MS/2026-27/0001"
     assert inv1.subtotal == Decimal("260.000")
     assert inv1.grand_total == Decimal("260.000")
-    assert inv1.items.first().pair_quantity == 240
+    assert inv1.items.first().pair_quantity == 120
     assert inv1.items.first().model_no == "HA-11"
-    assert variant.current_stock == 40
-    assert variant.current_pairs == 960
+    assert variant.current_pairs == 1080  # 1200 - 120
+    assert variant.available_dozens == 90
 
     # Cash invoice with 10% discount in next FY (May 2027 -> 2027-28):
-    # 5 Degen * 26.000 = 130.000, 10% disc = 13.000 => grand total 117.000, auto-paid
+    # 5 Dozen * 26.000 = 130.000, 10% disc = 13.000 => grand total 117.000, auto-paid
     inv2 = create_invoice(
         customer=inter_cust,
         invoice_type=Invoice.InvoiceType.CASH,
@@ -100,7 +100,8 @@ def test_wholesale_no_tax_degen_billing_and_fy_numbering(billing_setup, billing_
     assert inv2.amount_paid == Decimal("117.000")
     assert inv2.balance_due == Decimal("0.000")
     assert inv2.status == Invoice.Status.PAID
-    assert variant.current_stock == 35
+    assert variant.current_pairs == 1020  # 1080 - 60
+    assert variant.available_dozens == 85
 
 
 @pytest.mark.django_db
@@ -124,13 +125,14 @@ def test_credit_limit_enforcement_and_insufficient_stock(billing_setup, billing_
         override_credit_limit=True,
     )
     assert inv.status == Invoice.Status.ISSUED
-    assert variant.current_stock == 30
+    assert variant.available_dozens == 80  # 100 doz - 20 doz
+    assert variant.current_pairs == 960
 
-    # Exceeds remaining stock (30 Degen)
+    # Exceeds remaining stock (80 Dozen = 960 pairs)
     with pytest.raises(InsufficientStockError):
         create_invoice(
             customer=local_cust,
-            items_data=[{"variant": variant, "quantity": 31}],
+            items_data=[{"variant": variant, "quantity": 81}],
             user=manager_user,
             override_credit_limit=True,
         )
@@ -146,12 +148,12 @@ def test_issued_invoice_immutability_draft_edit_cancel_and_return_restore_stock(
     )
     inv = convert_sales_order_to_invoice(sales_order=so, user=billing_user)
     assert inv.grand_total == Decimal("104.000")  # 4 * 26.000
-    assert variant.current_stock == 46
+    assert variant.current_pairs == 1152  # 1200 - 48 (4 doz)
 
     with pytest.raises(ValidationError):
         inv.delete()
 
-    # Sales return of 1 Degen restores stock & issues CreditNote
+    # Sales return of 1 Dozen (12 pairs) restores stock & issues CreditNote
     sr = process_sales_return(
         invoice=inv,
         items_data=[{"variant": variant, "quantity": 1}],
@@ -159,7 +161,7 @@ def test_issued_invoice_immutability_draft_edit_cancel_and_return_restore_stock(
         reason="Carton mismatch",
     )
     assert sr.total_amount == Decimal("26.000")
-    assert variant.current_stock == 47
+    assert variant.current_pairs == 1164
     inv.refresh_from_db()
     assert inv.balance_due == Decimal("78.000")
 
@@ -169,11 +171,11 @@ def test_issued_invoice_immutability_draft_edit_cancel_and_return_restore_stock(
         items_data=[{"variant": variant, "quantity": 2}],
         user=billing_user,
     )
-    assert variant.current_stock == 45
+    assert variant.current_pairs == 1140
     cancel_invoice(invoice=inv2, user=manager_user, reason="Customer changed order")
     inv2.refresh_from_db()
     assert inv2.status == Invoice.Status.CANCELLED
-    assert variant.current_stock == 47
+    assert variant.current_pairs == 1164
     assert StockMovement.objects.filter(
         reference=f"CANCEL:{inv2.invoice_number}",
         movement_type=StockMovement.MovementType.CANCELLED_INVOICE,
@@ -258,9 +260,9 @@ def test_custom_price_permission_damaged_return_exchange_and_pos_checkout(client
         user=manager_user,
     )
     assert inv.grand_total == Decimal("54.000")
-    assert variant.current_stock == 48
+    assert variant.current_pairs == 1176  # 1200 - 24 (2 doz)
 
-    # Damaged return of 1 Degen + refund 27.000 -> salable stock remains 48 (SALE_RETURN +1 then DAMAGE -1)
+    # Damaged return of 1 Dozen + refund 27.000 -> salable stock remains 1176 pairs
     sr = process_sales_return(
         invoice=inv,
         items_data=[{"variant": variant, "quantity": 1}],
@@ -269,7 +271,7 @@ def test_custom_price_permission_damaged_return_exchange_and_pos_checkout(client
         refund_mode="CASH",
         user=manager_user,
     )
-    assert variant.current_stock == 48
+    assert variant.current_pairs == 1176
     assert sr.refund_amount == Decimal("27.000")
 
     replacement = ProductVariant.objects.create(
@@ -289,8 +291,8 @@ def test_custom_price_permission_damaged_return_exchange_and_pos_checkout(client
         user=manager_user,
         reason="Color swap",
     )
-    assert variant.current_stock == 49
-    assert replacement.current_stock == 9
+    assert variant.current_pairs == 1188  # +12 pairs returned
+    assert replacement.current_pairs == 228  # 240 - 12 pairs sold
     assert ex.replacement_invoice.status == Invoice.Status.ISSUED
 
     # Wholesale POS Cash Invoice checkout
@@ -313,7 +315,7 @@ def test_custom_price_permission_damaged_return_exchange_and_pos_checkout(client
         },
     )
     assert pos_resp.status_code == 302
-    assert replacement.current_stock == 8
+    assert replacement.current_pairs == 216  # 10 ctn (240p) - 1 doz exchange (12p) - 1 doz POS (12p)
 
 
 @pytest.mark.django_db

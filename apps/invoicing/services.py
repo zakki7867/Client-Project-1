@@ -11,7 +11,7 @@ from apps.audit.services import log_audit
 from apps.core.models import StoreLocation, StoreSettings
 from apps.core.utils import get_financial_year, money_round, next_sequence_number
 from apps.customers.models import Customer
-from apps.inventory.models import StockMovement
+from apps.inventory.models import PAIRS_PER_DOZEN, StockMovement
 from apps.inventory.services import record_stock_movement
 from apps.sales.models import SalesOrder
 from .models import CreditNote, CreditNoteItem, FinancialYearSequence, Invoice, InvoiceItem, Refund
@@ -44,7 +44,7 @@ def _build_invoice_lines(
     user,
     enforce_price_permission: bool = False,
 ) -> tuple[Decimal, Decimal, Decimal]:
-    """Compute tax-free Degen wholesale line totals and create InvoiceItem rows on a draft invoice."""
+    """Compute tax-free Dozen wholesale line totals and create InvoiceItem rows on a draft invoice."""
     prepared_lines = []
     subtotal = Decimal("0.000")
     line_discount_total = Decimal("0.000")
@@ -54,21 +54,21 @@ def _build_invoice_lines(
         variant = row["variant"]
         if not variant.is_active or variant.is_deleted or variant.product.is_deleted or variant.product.status != "ACTIVE":
             raise ValidationError(f"Variant {variant.sku} is inactive or archived and cannot be billed.")
-        degen_qty = int(row["quantity"])
-        if degen_qty <= 0:
-            raise ValidationError("Degen quantity must be at least 1.")
+        dozen_qty = int(row["quantity"])
+        if dozen_qty <= 0:
+            raise ValidationError("Sales quantity (Dozens) must be at least 1.")
 
         default_price = variant.wholesale_price
         raw_unit_price = row.get("unit_price")
         unit_price = money_round(raw_unit_price if raw_unit_price not in (None, "") else default_price)
         if unit_price < Decimal("0.000"):
-            raise ValidationError(f"Price per Degen for {variant.sku} cannot be negative.")
+            raise ValidationError(f"Price per Dozen for {variant.sku} cannot be negative.")
 
         if enforce_price_permission and unit_price != money_round(default_price):
             if not user.has_any_role(User.Role.OWNER, User.Role.MANAGER):
                 raise PermissionDenied("Custom price override requires Owner or Manager permission.")
 
-        line_gross = money_round(Decimal(degen_qty) * unit_price)
+        line_gross = money_round(Decimal(dozen_qty) * unit_price)
 
         if row.get("discount_amount") is not None:
             line_discount = money_round(row["discount_amount"])
@@ -92,7 +92,7 @@ def _build_invoice_lines(
         net_after_disc = money_round(line_gross - line_discount)
         prepared_lines.append({
             "variant": variant,
-            "qty": degen_qty,
+            "qty": dozen_qty,
             "unit_price": unit_price,
             "line_gross": line_gross,
             "disc_pct": disc_pct,
@@ -124,8 +124,8 @@ def _build_invoice_lines(
         variant = line["variant"]
         effective_disc = money_round(line["line_discount"] + alloc_disc)
         line_total = money_round(line["net_after_disc"] - alloc_disc)
-        units_per_degen = int(variant.product.units_per_degen or 1)
-        pair_qty = line["qty"] * units_per_degen
+        # Sales unit is ALWAYS Dozen (1 Dozen = 12 pairs), independent of purchase carton size.
+        pair_qty = line["qty"] * PAIRS_PER_DOZEN
         model_no = variant.product.style_code or variant.sku
 
         InvoiceItem.objects.create(
@@ -133,7 +133,7 @@ def _build_invoice_lines(
             variant=variant,
             description=variant.product.description,
             model_no=model_no,
-            units_per_degen=units_per_degen,
+            units_per_degen=PAIRS_PER_DOZEN,
             quantity=line["qty"],
             pair_quantity=pair_qty,
             unit_price=line["unit_price"],
@@ -364,10 +364,11 @@ def issue_invoice(
             variant=item.variant,
             location=resolved_loc,
             movement_type=StockMovement.MovementType.SALE,
-            quantity=item.quantity,
+            quantity=0,
+            pair_quantity=item.pair_quantity,
             reference=f"INV:{locked.invoice_number}",
-            reason="Wholesale Sale",
-            notes=f"Invoiced {item.quantity} Degen to {customer.name}",
+            reason="Wholesale Sale (Dozen)",
+            notes=f"Invoiced {item.quantity} Dozen ({item.pair_quantity} Pairs) to {customer.name}",
             user=user,
             request=request,
         )
@@ -429,10 +430,11 @@ def cancel_invoice(*, invoice: Invoice, user, reason: str = "", request=None) ->
                 variant=item.variant,
                 location=loc,
                 movement_type=StockMovement.MovementType.CANCELLED_INVOICE,
-                quantity=item.quantity,
+                quantity=0,
+                pair_quantity=item.pair_quantity,
                 reference=f"CANCEL:{locked.invoice_number}",
                 reason=reason or "Cancelled Invoice Stock Restoration",
-                notes=reason or "Cancelled invoice stock restored",
+                notes=reason or f"Restored {item.quantity} Dozen ({item.pair_quantity} Pairs) from cancelled invoice",
                 user=user,
                 request=request,
             )

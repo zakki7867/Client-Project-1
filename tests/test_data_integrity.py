@@ -123,7 +123,8 @@ def test_stock_services_use_atomic_and_select_for_update_on_stockbalance(stock_w
         items_data=[{"variant": var, "quantity": 2}],
         user=owner,
     )
-    assert var.current_stock_at(main) == 5
+    # 7 cartons * 24 pairs = 168 pairs; sold 2 dozen = 24 pairs -> 144 pairs left
+    assert var.current_pairs_at(main) == 144
     lock_calls.clear()
     process_sales_return(
         invoice=inv,
@@ -132,7 +133,7 @@ def test_stock_services_use_atomic_and_select_for_update_on_stockbalance(stock_w
         condition=SalesReturn.Condition.RESTOCK,
     )
     assert len(lock_calls) >= 1
-    assert var.current_stock_at(main) == 6
+    assert var.current_pairs_at(main) == 156
 
     lock_calls.clear()
     create_purchase_return(
@@ -142,7 +143,8 @@ def test_stock_services_use_atomic_and_select_for_update_on_stockbalance(stock_w
         user=owner,
     )
     assert len(lock_calls) >= 1
-    assert var.current_stock_at(main) == 5
+    assert var.current_stock_at(main) == 6
+    assert var.current_pairs_at(main) == 132  # 156 - 24 (1 ctn returned)
 
 
 @pytest.mark.django_db(transaction=True)

@@ -43,8 +43,8 @@ class PurchaseLineItemForm(forms.Form):
             "product__description", "product__style_code", "sku"
         )
     )
-    quantity = forms.IntegerField(min_value=1, label="Degen Qty", widget=forms.NumberInput(attrs={"min": "1", "placeholder": "1"}))
-    unit_cost = forms.DecimalField(max_digits=13, decimal_places=3, min_value=0, label="Cost / Degen (KD)", widget=forms.NumberInput(attrs={"step": "0.001", "min": "0", "placeholder": "0.000"}))
+    quantity = forms.IntegerField(min_value=1, label="Carton Qty", widget=forms.NumberInput(attrs={"min": "1", "placeholder": "1"}))
+    unit_cost = forms.DecimalField(max_digits=13, decimal_places=3, min_value=0, label="Cost / Carton (KD)", widget=forms.NumberInput(attrs={"step": "0.001", "min": "0", "placeholder": "0.000"}))
     discount_amount = forms.DecimalField(max_digits=13, decimal_places=3, min_value=0, required=False, widget=forms.NumberInput(attrs={"step": "0.001", "min": "0", "placeholder": "0.000"}))
     damaged_quantity = forms.IntegerField(min_value=0, required=False, widget=forms.NumberInput(attrs={"min": "0", "placeholder": "0"}))
     missing_quantity = forms.IntegerField(min_value=0, required=False, widget=forms.NumberInput(attrs={"min": "0", "placeholder": "0"}))

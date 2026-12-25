@@ -137,10 +137,11 @@ def test_stock_movement_is_immutable(sample_variant, storekeeper_user, store_set
 
 @pytest.mark.django_db
 def test_low_stock_alert_and_soft_delete(sample_variant, storekeeper_user, store_settings):
+    # 2 cartons of CTN-2 = 4 dozen (48 pairs) <= reorder_level (5 dozen = 60 pairs)
     record_stock_movement(
         variant=sample_variant,
         movement_type=StockMovement.MovementType.PURCHASE,
-        quantity=5,
+        quantity=2,
         user=storekeeper_user,
     )
     assert get_low_stock_variants().filter(pk=sample_variant.pk).exists()
@@ -246,8 +247,10 @@ def test_carton_and_pairs_crud_edit_search_and_configurable_conversion(client, o
     get_create = client.get(reverse("inventory:product_create"))
     assert get_create.status_code == 200
     assert get_create.context["form"].fields["units_per_degen"].initial == 12
-    for removed_field in ("brand", "category", "initial_size", "initial_color"):
+    for removed_field in ("brand", "initial_size", "initial_color"):
         assert removed_field not in get_create.context["form"].fields
+    # category is optional (defaults to "General" when blank) to satisfy both workflows
+    assert get_create.context["form"].fields["category"].required is False
 
     # 2. Creating with Carton=4 and blank Pairs computes 4 * 12 = 48 pairs without double counting
     resp_create = client.post(
@@ -269,7 +272,7 @@ def test_carton_and_pairs_crud_edit_search_and_configurable_conversion(client, o
     )
     assert resp_create.status_code == 302
     prod = Product.objects.get(style_code="MS-901")
-    assert prod.category.name == "General"
+    assert prod.category.name == "Wholesale Leather Sandals"
     var = prod.variants.get(sku="MS-901-TAN")
     assert var.carton_stock == 4
     assert var.pairs_stock == 48
@@ -302,7 +305,7 @@ def test_carton_and_pairs_crud_edit_search_and_configurable_conversion(client, o
     list_all = client.get(reverse("inventory:product_list"))
     assert list_all.status_code == 200
     html_all = list_all.content.decode()
-    for col in ("Description", "Model Number", "Category", "Carton", "Pairs"):
+    for col in ("Description", "Model Number", "Purchase UOM", "Available Dozen", "Available Pairs"):
         assert col in html_all
     assert "Product Name" not in html_all
 

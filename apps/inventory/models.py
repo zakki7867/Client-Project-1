@@ -1,4 +1,5 @@
-from decimal import Decimal
+import re
+from decimal import Decimal, ROUND_HALF_UP
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
@@ -17,6 +18,44 @@ from apps.core.models import (
     TimeStampedModel,
 )
 from apps.core.validators import validate_image_upload
+
+PAIRS_PER_DOZEN = 12
+
+
+def parse_purchase_uom_dozens(raw) -> int | None:
+    """Parse any configurable carton UOM string such as 'CTN-2 Dozen', 'CTN 4', '3 doz', or '2'."""
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    if not text:
+        return None
+    if re.fullmatch(r"\d+(\.0+)?", text):
+        val = int(float(text))
+        return val if val >= 1 else None
+    match = re.search(r"ctn\s*[-_/]?\s*(\d+)\s*(?:doz(?:en)?s?|dzn)?", text, flags=re.IGNORECASE)
+    if match:
+        val = int(match.group(1))
+        return val if val >= 1 else None
+    match = re.search(r"(\d+)\s*(?:doz(?:en)?s?|dzn)", text, flags=re.IGNORECASE)
+    if match:
+        val = int(match.group(1))
+        return val if val >= 1 else None
+    return None
+
+
+def format_purchase_uom(dozens_per_carton: int) -> str:
+    return f"CTN-{int(dozens_per_carton)} Dozen"
+
+
+def format_pairs_as_dozens(pairs: int) -> str:
+    """Format an exact pair count as 'X Dozen (Y Pairs)' or 'X Dozen + R Pairs (Y Pairs)'."""
+    total = int(pairs or 0)
+    sign = "-" if total < 0 else ""
+    abs_pairs = abs(total)
+    dozens, rem = divmod(abs_pairs, PAIRS_PER_DOZEN)
+    if rem:
+        return f"{sign}{dozens} Dozen + {rem} Pair{'s' if rem != 1 else ''} ({total} Pairs)"
+    return f"{sign}{dozens} Dozen ({total} Pairs)"
 
 
 class Category(TimeStampedModel):
@@ -66,6 +105,14 @@ class Product(SoftDeleteModel):
         INACTIVE = "INACTIVE", _("Inactive")
 
     description = models.CharField(max_length=255, db_index=True, verbose_name="Description")
+    product_code = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        db_index=True,
+        verbose_name="Product Code",
+        help_text="Optional internal product code (never auto-invented on import).",
+    )
     style_code = models.CharField(
         max_length=50,
         blank=True,
@@ -76,11 +123,25 @@ class Product(SoftDeleteModel):
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="products")
     brand = models.ForeignKey(Brand, on_delete=models.SET_NULL, related_name="products", null=True, blank=True)
     gender = models.CharField(max_length=10, choices=Gender.choices, default=Gender.UNISEX, db_index=True)
+    purchase_uom = models.CharField(
+        max_length=32,
+        blank=True,
+        default="",
+        verbose_name="Purchase UOM",
+        help_text="Configurable carton pack unit (e.g., CTN-1 Dozen, CTN-2 Dozen, CTN-3 Dozen, CTN-4 Dozen).",
+    )
+    sale_uom = models.CharField(
+        max_length=20,
+        blank=True,
+        default="DOZEN",
+        verbose_name="Default Sale UOM",
+        help_text="Default wholesale selling unit (DOZEN = 12 pairs).",
+    )
     units_per_degen = models.PositiveIntegerField(
         default=24,
         validators=[MinValueValidator(1)],
-        verbose_name="Pairs per Carton (Degen)",
-        help_text="Configurable number of shoe pairs in 1 Carton / Degen for this product (e.g., 12, 24).",
+        verbose_name="Pairs per Carton",
+        help_text="Configurable number of shoe pairs in 1 Carton (e.g., 12 = 1 Dozen, 24 = 2 Dozen, 36 = 3 Dozen, 48 = 4 Dozen).",
     )
     unit = models.CharField(max_length=20, default="DEGEN")
     image = models.ImageField(upload_to="products/", blank=True, null=True, validators=[validate_image_upload])
@@ -109,6 +170,32 @@ class Product(SoftDeleteModel):
     def model_number(self, value: str) -> None:
         self.style_code = value
 
+    @property
+    def dozens_per_carton(self) -> int | float:
+        """Number of dozens in 1 purchased carton (exact int when divisible by 12)."""
+        ppc = int(self.units_per_degen or PAIRS_PER_DOZEN)
+        if ppc % PAIRS_PER_DOZEN == 0:
+            return ppc // PAIRS_PER_DOZEN
+        return round(ppc / PAIRS_PER_DOZEN, 2)
+
+    @property
+    def purchase_uom_display(self) -> str:
+        if self.purchase_uom:
+            return self.purchase_uom
+        dpc = self.dozens_per_carton
+        return f"CTN-{dpc} Dozen" if isinstance(dpc, int) else f"CTN-{dpc:g} Dozen"
+
+    def save(self, *args, **kwargs):
+        if self.purchase_uom:
+            parsed = parse_purchase_uom_dozens(self.purchase_uom)
+            if parsed and not self.units_per_degen:
+                self.units_per_degen = parsed * PAIRS_PER_DOZEN
+        elif self.units_per_degen and self.units_per_degen % PAIRS_PER_DOZEN == 0:
+            self.purchase_uom = format_purchase_uom(self.units_per_degen // PAIRS_PER_DOZEN)
+        if not self.sale_uom:
+            self.sale_uom = "DOZEN"
+        super().save(*args, **kwargs)
+
 
 class ProductVariantQuerySet(SoftDeleteQuerySet):
     def with_stock(self):
@@ -118,10 +205,11 @@ class ProductVariantQuerySet(SoftDeleteQuerySet):
         )
 
     def low_stock(self):
-        return self.with_stock().filter(calculated_stock__lte=F("reorder_level"))
+        # Alert threshold (reorder_level) is evaluated in available dozens (pairs <= reorder_level * 12).
+        return self.with_stock().filter(calculated_pairs__lte=F("reorder_level") * PAIRS_PER_DOZEN)
 
     def out_of_stock(self):
-        return self.with_stock().filter(calculated_stock__lte=0, calculated_pairs__lte=0)
+        return self.with_stock().filter(calculated_pairs__lte=0)
 
 
 class ActiveVariantManager(models.Manager):
@@ -150,17 +238,17 @@ class ProductVariant(SoftDeleteModel):
         max_digits=13,
         decimal_places=3,
         validators=[MinValueValidator(Decimal("0.000"))],
-        verbose_name="Cost Price per Degen (KD)",
+        verbose_name="Purchase Cost Price per Carton (KD)",
     )
     wholesale_price = models.DecimalField(
         max_digits=13,
         decimal_places=3,
         validators=[MinValueValidator(Decimal("0.000"))],
-        verbose_name="Wholesale Selling Price per Degen (KD)",
+        verbose_name="Selling Price per Dozen (KD)",
     )
     reorder_level = models.PositiveIntegerField(
         default=10,
-        verbose_name="Low Stock Alert Threshold (Degen)",
+        verbose_name="Low Stock Alert Threshold (Dozen)",
     )
     is_active = models.BooleanField(default=True, db_index=True)
 
@@ -263,11 +351,85 @@ class ProductVariant(SoftDeleteModel):
 
     @property
     def is_out_of_stock(self) -> bool:
-        return self.current_stock <= 0 and self.current_pairs <= 0
+        return self.current_pairs <= 0
 
     @property
     def is_low_stock(self) -> bool:
-        return self.current_stock <= self.reorder_level
+        return self.current_pairs <= int(self.reorder_level) * PAIRS_PER_DOZEN
+
+    @property
+    def dozens_per_carton(self) -> int | float:
+        return self.product.dozens_per_carton
+
+    @property
+    def purchase_uom_display(self) -> str:
+        return self.product.purchase_uom_display
+
+    @property
+    def available_dozens(self) -> int:
+        total = self.current_pairs
+        return total // PAIRS_PER_DOZEN if total >= 0 else -((-total) // PAIRS_PER_DOZEN)
+
+    @property
+    def loose_pairs(self) -> int:
+        return abs(self.current_pairs) % PAIRS_PER_DOZEN
+
+    @property
+    def available_cartons_equiv(self) -> int:
+        ppc = max(int(self.units_per_degen or PAIRS_PER_DOZEN), 1)
+        total = self.current_pairs
+        return total // ppc if total >= 0 else -((-total) // ppc)
+
+    @property
+    def available_stock_display(self) -> str:
+        return format_pairs_as_dozens(self.current_pairs)
+
+    @property
+    def cost_per_dozen(self) -> Decimal:
+        ppc = Decimal(max(int(self.units_per_degen or PAIRS_PER_DOZEN), 1))
+        return (self.cost_price * Decimal(PAIRS_PER_DOZEN) / ppc).quantize(
+            Decimal("0.001"), rounding=ROUND_HALF_UP
+        )
+
+    @property
+    def cost_per_pair(self) -> Decimal:
+        ppc = Decimal(max(int(self.units_per_degen or PAIRS_PER_DOZEN), 1))
+        return (self.cost_price / ppc).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+
+    def stock_totals(self) -> dict:
+        """Compute exact carton-purchased, dozen-purchased, dozen-sold, and remaining stock rollups from the ledger."""
+        inbound_purchase_types = (
+            StockMovement.MovementType.OPENING_STOCK,
+            StockMovement.MovementType.PURCHASE,
+        )
+        pur_agg = self.stock_movements.filter(movement_type__in=inbound_purchase_types).aggregate(
+            cartons=Coalesce(Sum("quantity"), Value(0)),
+            pairs=Coalesce(Sum("pair_quantity"), Value(0)),
+        )
+        sale_agg = self.stock_movements.filter(movement_type=StockMovement.MovementType.SALE).aggregate(
+            pairs=Coalesce(Sum("pair_quantity"), Value(0)),
+        )
+        ret_agg = self.stock_movements.filter(
+            movement_type__in=(
+                StockMovement.MovementType.SALE_RETURN,
+                StockMovement.MovementType.CANCELLED_INVOICE,
+            )
+        ).aggregate(pairs=Coalesce(Sum("pair_quantity"), Value(0)))
+
+        pur_cartons = int(pur_agg["cartons"] or 0)
+        pur_pairs = int(pur_agg["pairs"] or 0)
+        net_sold_pairs = max(int(sale_agg["pairs"] or 0) - int(ret_agg["pairs"] or 0), 0)
+        avail_pairs = self.current_pairs
+        return {
+            "total_cartons_purchased": pur_cartons,
+            "total_dozens_purchased": pur_pairs // PAIRS_PER_DOZEN,
+            "total_pairs_purchased": pur_pairs,
+            "total_dozens_sold": net_sold_pairs // PAIRS_PER_DOZEN,
+            "total_pairs_sold": net_sold_pairs,
+            "available_dozens": avail_pairs // PAIRS_PER_DOZEN if avail_pairs >= 0 else -((-avail_pairs) // PAIRS_PER_DOZEN),
+            "available_pairs": avail_pairs,
+            "loose_pairs": abs(avail_pairs) % PAIRS_PER_DOZEN,
+        }
 
 
 class StockBalance(TimeStampedModel):
