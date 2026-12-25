@@ -3,7 +3,7 @@ import io
 from datetime import date, timedelta
 from decimal import Decimal
 from django.db.models import Count, Q, Sum
-from django.db.models.functions import TruncMonth
+from django.db.models.functions import TruncMonth, TruncWeek
 from django.http import HttpResponse
 from django.utils import timezone
 import openpyxl
@@ -15,7 +15,7 @@ from apps.finance.services import get_profit_and_loss
 from apps.inventory.models import PAIRS_PER_DOZEN, ProductVariant, StockBalance, StockMovement
 from apps.invoicing.models import Invoice, InvoiceItem
 from apps.payments.services import get_customer_aging, get_supplier_aging
-from apps.purchases.models import Supplier
+from apps.purchases.models import GoodsReceipt, Supplier
 
 
 def export_csv_response(filename: str, headers: list[str], rows: list[list]) -> HttpResponse:
@@ -265,6 +265,51 @@ def report_daily_or_monthly_sales(monthly: bool = False, start_date: date | None
     headers = ["Date", "Invoices", "Subtotal", "Discounts", "Grand Total"]
     rows = [[r["invoice_date"].isoformat(), r["cnt"], money_round(r["subtotal"] or 0), money_round(r["discount"] or 0), money_round(r["total"] or 0)] for r in agg]
     return "Daily Sales Report", headers, rows
+
+
+def report_weekly_sales(start_date: date | None = None, end_date: date | None = None) -> tuple[str, list[str], list[list]]:
+    qs = _valid_invoices_qs(start_date, end_date)
+    agg = (
+        qs.annotate(period=TruncWeek("invoice_date"))
+        .values("period")
+        .annotate(cnt=Count("id"), subtotal=Sum("subtotal"), discount=Sum("discount_total"), total=Sum("grand_total"))
+        .order_by("-period")
+    )
+    headers = ["Week Starting", "Invoices", "Subtotal", "Discounts", "Grand Total"]
+    rows = [
+        [r["period"].strftime("%Y-%m-%d"), r["cnt"], money_round(r["subtotal"] or 0), money_round(r["discount"] or 0), money_round(r["total"] or 0)]
+        for r in agg
+    ]
+    return "Weekly Sales Report", headers, rows
+
+
+def report_purchases(start_date: date | None = None, end_date: date | None = None) -> tuple[str, list[str], list[list]]:
+    qs = GoodsReceipt.objects.select_related("supplier", "purchase_order", "location").prefetch_related("items__variant__product")
+    if start_date:
+        qs = qs.filter(received_date__gte=start_date)
+    if end_date:
+        qs = qs.filter(received_date__lte=end_date)
+    headers = ["GRN #", "Date", "Supplier", "Supplier Inv #", "Cartons Received", "Dozens Received", "Pairs Received", "Total (KD)", "Paid (KD)", "Balance Due (KD)"]
+    rows = []
+    for grn in qs.order_by("-received_date", "-id"):
+        cartons = 0
+        pairs = 0
+        for it in grn.items.all():
+            cartons += int(it.quantity_received or 0)
+            pairs += int(it.quantity_received or 0) * int(it.variant.units_per_degen or PAIRS_PER_DOZEN)
+        rows.append([
+            grn.grn_number,
+            grn.received_date.isoformat(),
+            grn.supplier.name,
+            grn.supplier_invoice_no or "",
+            cartons,
+            pairs // PAIRS_PER_DOZEN,
+            pairs,
+            grn.total_amount,
+            grn.amount_paid,
+            grn.balance_due,
+        ])
+    return "Purchase Report (GRN History)", headers, rows
 
 
 def report_sales_by_product(start_date: date | None = None, end_date: date | None = None) -> tuple[str, list[str], list[list]]:

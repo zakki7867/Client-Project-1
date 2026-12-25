@@ -10,6 +10,7 @@
     {% endif %}
     <form method="post" class="space-y-4">
       {% csrf_token %}
+      {% if submission_token %}<input type="hidden" name="submission_token" value="{{ submission_token }}" />{% endif %}
       {% for field in form %}
       <div>
         <label class="block text-sm font-medium text-slate-700 mb-1" for="{{ field.id_for_label }}">{{ field.label }}</label>
@@ -50,6 +51,7 @@
             {% if not p.is_reversed and user.is_owner or not p.is_reversed and user.is_manager %}
             <form method="post" action="{% url 'payments:payment_reverse' p.pk %}" onsubmit="return confirm('Reverse payment {{ p.receipt_number }}?');">
               {% csrf_token %}
+      {% if submission_token %}<input type="hidden" name="submission_token" value="{{ submission_token }}" />{% endif %}
               <button type="submit" class="text-xs text-rose-600 hover:underline font-semibold">{% trans "Reverse" %}</button>
             </form>
             {% elif p.is_reversed %}

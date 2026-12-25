@@ -6,6 +6,7 @@
   <h1 class="text-xl font-bold text-slate-900 mb-4">{% trans "Receive Goods (Create GRN & Update Stock)" %}</h1>
   <form method="post" class="space-y-5">
     {% csrf_token %}
+    {% if submission_token %}<input type="hidden" name="submission_token" value="{{ submission_token }}" />{% endif %}
     {% if form.non_field_errors %}<div class="p-3 rounded bg-rose-50 text-rose-700 text-sm">{{ form.non_field_errors }}</div>{% endif %}
     {% if formset.non_form_errors %}<div class="p-3 rounded bg-rose-50 text-rose-700 text-sm">{{ formset.non_form_errors }}</div>{% endif %}
     {% if form.errors or formset.errors %}

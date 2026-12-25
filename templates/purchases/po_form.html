@@ -6,6 +6,7 @@
   <h1 class="text-xl font-bold text-slate-900 mb-4">{% trans "Create Purchase Order" %}</h1>
   <form method="post" class="space-y-5">
     {% csrf_token %}
+    {% if submission_token %}<input type="hidden" name="submission_token" value="{{ submission_token }}" />{% endif %}
     {% if form.non_field_errors %}<div class="p-3 rounded bg-rose-50 text-rose-700 text-sm">{{ form.non_field_errors }}</div>{% endif %}
     <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
       <div><label class="block text-sm font-medium mb-1">{% trans "Supplier" %}</label>{{ form.supplier }}</div>

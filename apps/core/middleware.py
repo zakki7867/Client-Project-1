@@ -35,15 +35,31 @@ def ensure_vercel_migrations() -> None:
 
         if plan:
             logger.info("Detected %d pending migration(s) on Vercel runtime; applying automatically.", len(plan))
+            is_postgres = "postgresql" in conn.vendor
+            lock_id = 72491830512  # Stable advisory lock key for Marina Shoes ERP migrations
+            acquired_lock = False
             try:
-                call_command("migrate", verbosity=1, interactive=False)
+                if is_postgres:
+                    with conn.cursor() as cursor:
+                        cursor.execute("SELECT pg_advisory_lock(%s)", [lock_id])
+                    acquired_lock = True
+                # Re-check after acquiring cross-worker advisory lock so only one serverless worker migrates.
+                recheck = MigrationExecutor(conn)
+                if recheck.migration_plan(recheck.loader.graph.leaf_nodes()):
+                    call_command("migrate", verbosity=1, interactive=False)
             except Exception:
-                # Re-check in case a concurrent serverless worker finished applying the same migration.
                 conn.close()
                 recheck = MigrationExecutor(conn)
                 if recheck.migration_plan(recheck.loader.graph.leaf_nodes()):
                     logger.exception("Automatic Vercel runtime migration failed.")
                     raise
+            finally:
+                if is_postgres and acquired_lock:
+                    try:
+                        with conn.cursor() as cursor:
+                            cursor.execute("SELECT pg_advisory_unlock(%s)", [lock_id])
+                    except (DatabaseError, InterfaceError):
+                        pass
         _MIGRATIONS_SYNCED = True
 
 

@@ -1,3 +1,4 @@
+import uuid
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
@@ -108,9 +109,18 @@ class PurchaseOrderCreateView(RoleRequiredMixin, View):
     def get(self, request):
         form = PurchaseOrderForm(initial={"order_date": timezone.localdate(), "location": StoreLocation.get_default().pk})
         formset = PurchaseLineItemFormSet(prefix="items")
-        return render(request, self.template_name, {"form": form, "formset": formset})
+        return render(
+            request,
+            self.template_name,
+            {"form": form, "formset": formset, "submission_token": uuid.uuid4().hex},
+        )
 
     def post(self, request):
+        posted_token = request.POST.get("submission_token", "").strip()
+        used_tokens = request.session.get("used_po_tokens", [])
+        if posted_token and posted_token in used_tokens:
+            messages.warning(request, "Duplicate purchase order submission prevented.")
+            return redirect("purchases:po_list")
         form = PurchaseOrderForm(request.POST)
         formset = PurchaseLineItemFormSet(request.POST, prefix="items")
         if form.is_valid() and formset.is_valid():
@@ -134,11 +144,18 @@ class PurchaseOrderCreateView(RoleRequiredMixin, View):
                     items_data=items,
                     user=request.user,
                 )
+                if posted_token:
+                    used_tokens.append(posted_token)
+                    request.session["used_po_tokens"] = used_tokens[-20:]
                 messages.success(request, f"Purchase Order {po.po_number} created.")
                 return redirect("purchases:po_detail", pk=po.pk)
             except ValidationError as exc:
                 form.add_error(None, str(exc))
-        return render(request, self.template_name, {"form": form, "formset": formset})
+        return render(
+            request,
+            self.template_name,
+            {"form": form, "formset": formset, "submission_token": posted_token or uuid.uuid4().hex},
+        )
 
 
 class PurchaseOrderDetailView(RoleRequiredMixin, DetailView):
@@ -188,9 +205,18 @@ class GoodsReceiptCreateView(RoleRequiredMixin, View):
             ]
         form = GoodsReceiptForm(initial=initial)
         formset = PurchaseLineItemFormSet(prefix="items", initial=item_initials or None)
-        return render(request, self.template_name, {"form": form, "formset": formset})
+        return render(
+            request,
+            self.template_name,
+            {"form": form, "formset": formset, "submission_token": uuid.uuid4().hex},
+        )
 
     def post(self, request, po_pk=None):
+        posted_token = request.POST.get("submission_token", "").strip()
+        used_tokens = request.session.get("used_grn_tokens", [])
+        if posted_token and posted_token in used_tokens:
+            messages.warning(request, "Duplicate goods receipt submission prevented — stock was not double-added.")
+            return redirect("purchases:grn_list")
         form = GoodsReceiptForm(request.POST)
         formset = PurchaseLineItemFormSet(request.POST, prefix="items")
         if form.is_valid() and formset.is_valid():
@@ -218,11 +244,18 @@ class GoodsReceiptCreateView(RoleRequiredMixin, View):
                     user=request.user,
                     request=request,
                 )
+                if posted_token:
+                    used_tokens.append(posted_token)
+                    request.session["used_grn_tokens"] = used_tokens[-20:]
                 messages.success(request, f"Goods Receipt {grn.grn_number} posted and stock updated.")
                 return redirect("purchases:grn_detail", pk=grn.pk)
             except ValidationError as exc:
                 form.add_error(None, str(exc))
-        return render(request, self.template_name, {"form": form, "formset": formset})
+        return render(
+            request,
+            self.template_name,
+            {"form": form, "formset": formset, "submission_token": posted_token or uuid.uuid4().hex},
+        )
 
 
 class GoodsReceiptDetailView(RoleRequiredMixin, DetailView):
@@ -244,9 +277,18 @@ class SupplierPaymentListCreateView(RoleRequiredMixin, View):
     def get(self, request):
         form = SupplierPaymentForm(initial={"payment_date": timezone.localdate()})
         payments = SupplierPayment.objects.select_related("supplier", "created_by").prefetch_related("allocations__goods_receipt")[:50]
-        return render(request, self.template_name, {"form": form, "payments": payments})
+        return render(
+            request,
+            self.template_name,
+            {"form": form, "payments": payments, "submission_token": uuid.uuid4().hex},
+        )
 
     def post(self, request):
+        posted_token = request.POST.get("submission_token", "").strip()
+        used_tokens = request.session.get("used_supplier_pay_tokens", [])
+        if posted_token and posted_token in used_tokens:
+            messages.warning(request, "Duplicate supplier payment submission prevented.")
+            return redirect("purchases:supplier_payments")
         form = SupplierPaymentForm(request.POST)
         if form.is_valid():
             cd = form.cleaned_data
@@ -262,9 +304,16 @@ class SupplierPaymentListCreateView(RoleRequiredMixin, View):
                     user=request.user,
                     request=request,
                 )
+                if posted_token:
+                    used_tokens.append(posted_token)
+                    request.session["used_supplier_pay_tokens"] = used_tokens[-20:]
                 messages.success(request, f"Supplier payment {payment.payment_number} recorded.")
                 return redirect("purchases:supplier_payments")
             except ValidationError as exc:
                 form.add_error(None, str(exc))
         payments = SupplierPayment.objects.select_related("supplier", "created_by").prefetch_related("allocations__goods_receipt")[:50]
-        return render(request, self.template_name, {"form": form, "payments": payments})
+        return render(
+            request,
+            self.template_name,
+            {"form": form, "payments": payments, "submission_token": posted_token or uuid.uuid4().hex},
+        )

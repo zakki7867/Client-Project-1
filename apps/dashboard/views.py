@@ -150,6 +150,7 @@ class DashboardHomeView(LoginRequiredMixin, TemplateView):
                 "sales_vs_last_month_diff": summary["sales_vs_last_month_diff"] if can_view_receivables else None,
                 "sales_vs_last_month_pct": summary["sales_vs_last_month_pct"] if can_view_receivables else None,
                 "todays_expenses": summary["daily_expenses"] if can_view_finance else None,
+                "todays_purchases": summary["daily_purchases"] if can_view_finance else None,
                 "monthly_expenses": summary["monthly_expenses"] if can_view_finance else None,
                 "knet_collections": summary["knet_collections"] if can_view_receivables else None,
                 "gross_profit_estimate": pnl["gross_profit"] if pnl else None,

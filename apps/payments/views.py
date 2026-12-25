@@ -1,3 +1,4 @@
+import uuid
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
@@ -33,9 +34,18 @@ class PaymentListCreateView(RoleRequiredMixin, View):
             initial["invoice"] = request.GET.get("invoice")
         form = CustomerPaymentForm(initial=initial)
         payments = CustomerPayment.objects.select_related("customer", "created_by").prefetch_related("allocations__invoice")[:50]
-        return render(request, self.template_name, {"form": form, "payments": payments})
+        return render(
+            request,
+            self.template_name,
+            {"form": form, "payments": payments, "submission_token": uuid.uuid4().hex},
+        )
 
     def post(self, request):
+        posted_token = request.POST.get("submission_token", "").strip()
+        used_tokens = request.session.get("used_payment_tokens", [])
+        if posted_token and posted_token in used_tokens:
+            messages.warning(request, "Duplicate customer payment submission prevented.")
+            return redirect("payments:payment_list")
         form = CustomerPaymentForm(request.POST)
         if form.is_valid():
             cd = form.cleaned_data
@@ -52,12 +62,19 @@ class PaymentListCreateView(RoleRequiredMixin, View):
                     user=request.user,
                     request=request,
                 )
+                if posted_token:
+                    used_tokens.append(posted_token)
+                    request.session["used_payment_tokens"] = used_tokens[-20:]
                 messages.success(request, f"Payment {payment.receipt_number} recorded.")
                 return redirect("payments:payment_list")
             except ValidationError as exc:
                 form.add_error(None, str(exc))
         payments = CustomerPayment.objects.select_related("customer", "created_by").prefetch_related("allocations__invoice")[:50]
-        return render(request, self.template_name, {"form": form, "payments": payments})
+        return render(
+            request,
+            self.template_name,
+            {"form": form, "payments": payments, "submission_token": posted_token or uuid.uuid4().hex},
+        )
 
 
 class PaymentReverseView(RoleRequiredMixin, View):
