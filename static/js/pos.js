@@ -33,11 +33,12 @@ function posGetActiveRow() {
 
 const PAIRS_PER_DOZEN = 12;
 
-function posAddItem(variantId, sku, label, availDozens, availPairs, unitsPerCarton, wholesalePrice, modelNo, purchaseUom) {
+function posAddItem(variantId, sku, label, availDozens, availPairs, unitsPerCarton, wholesalePrice, modelNo, purchaseUom, availCartons) {
   const body = document.getElementById("pos-cart-body");
   const existing = document.getElementById(`pos-row-${variantId}`);
   const maxDoz = Math.max(parseInt(availDozens || "0", 10), 0);
   const pairsAvail = parseInt(availPairs || "0", 10);
+  const ctnAvail = Math.max(parseInt(availCartons || "0", 10), 0);
   const ppc = Math.max(parseInt(unitsPerCarton || "24", 10), 1);
   if (existing) {
     const qtyInput = existing.querySelector('input[name="qty"]');
@@ -50,11 +51,13 @@ function posAddItem(variantId, sku, label, availDozens, availPairs, unitsPerCart
   const stockLabel = document.getElementById("pos-form")?.dataset.labelStock || "Available";
   const readonlyAttr = canEditPrice ? "" : "readonly";
   const modelText = modelNo ? ` [${posEscapeHtml(modelNo)}]` : "";
-  const uomText = purchaseUom ? ` &middot; ${posEscapeHtml(purchaseUom)} (${PAIRS_PER_DOZEN} pairs/doz)` : ` &middot; ${PAIRS_PER_DOZEN} pairs/doz`;
+  const dpc = ppc % PAIRS_PER_DOZEN === 0 ? ppc / PAIRS_PER_DOZEN : Number((ppc / PAIRS_PER_DOZEN).toFixed(2));
+  const uomText = ` &middot; ${dpc} Dozen Carton (1 Doz = ${PAIRS_PER_DOZEN} Pairs)`;
   const tr = document.createElement("tr");
   tr.id = `pos-row-${variantId}`;
   tr.dataset.availDozens = String(maxDoz);
   tr.dataset.availPairs = String(pairsAvail);
+  tr.dataset.availCartons = String(ctnAvail);
   tr.className = "border-b border-slate-100 cursor-pointer";
   tr.addEventListener("click", () => posSetActiveRow(tr));
   tr.innerHTML = `
@@ -62,7 +65,7 @@ function posAddItem(variantId, sku, label, availDozens, availPairs, unitsPerCart
       <input type="hidden" name="variant_id" value="${posEscapeHtml(variantId)}" />
       <div class="font-semibold text-slate-900">${posEscapeHtml(label)}${modelText}</div>
       <div class="font-mono text-slate-400">${posEscapeHtml(sku)}${uomText}</div>
-      <div class="text-[11px] font-semibold ${pairsAvail <= 0 ? 'text-rose-600' : 'text-emerald-700'} pos-stock-hint">${posEscapeHtml(stockLabel)}: ${maxDoz} Dozen (${pairsAvail} Pairs)</div>
+      <div class="text-[11px] font-semibold ${pairsAvail <= 0 ? 'text-rose-600' : 'text-emerald-700'} pos-stock-hint">${posEscapeHtml(stockLabel)}: ${ctnAvail} Ctn &middot; ${maxDoz} Dozen (${pairsAvail} Pairs)</div>
     </td>
     <td class="p-2 w-20"><input type="number" name="qty" min="1" value="1" onfocus="posSetActiveRow(this.closest('tr'))" oninput="posRecalc()" /></td>
     <td class="p-2 text-right font-mono text-xs text-slate-700 font-semibold pos-pairs-cell">${PAIRS_PER_DOZEN}</td>

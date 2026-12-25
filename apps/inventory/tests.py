@@ -305,7 +305,7 @@ def test_carton_and_pairs_crud_edit_search_and_configurable_conversion(client, o
     list_all = client.get(reverse("inventory:product_list"))
     assert list_all.status_code == 200
     html_all = list_all.content.decode()
-    for col in ("Description", "Model Number", "Purchase UOM", "Available Dozen", "Available Pairs"):
+    for col in ("Description", "Model Number", "Carton Type", "Available Dozen", "Available Pairs"):
         assert col in html_all
     assert "Product Name" not in html_all
 

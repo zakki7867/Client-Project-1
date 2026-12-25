@@ -26,27 +26,42 @@ class BrandForm(forms.ModelForm):
 
 
 class ProductForm(forms.ModelForm):
+    CARTON_TYPE_CHOICES = [
+        ("1", "1 Dozen Carton (12 Pairs / Box)"),
+        ("2", "2 Dozen Carton (24 Pairs / Box)"),
+        ("3", "3 Dozen Carton (36 Pairs / Box)"),
+        ("4", "4 Dozen Carton (48 Pairs / Box)"),
+        ("5", "5 Dozen Carton (60 Pairs / Box)"),
+        ("6", "6 Dozen Carton (72 Pairs / Box)"),
+        ("custom", "Custom Dozens per Carton"),
+    ]
     category = forms.ModelChoiceField(
         queryset=Category.objects.all(),
         required=False,
         empty_label="General (Default)",
         label="Product Category (Optional)",
     )
+    carton_type = forms.ChoiceField(
+        choices=CARTON_TYPE_CHOICES,
+        required=False,
+        label="Carton Type (Box Size)",
+        help_text="Select the box type purchased (1 Dozen = 12 Pairs).",
+    )
     dozens_per_carton = forms.IntegerField(
         min_value=1,
         required=False,
         label="Dozens per Carton",
-        help_text="Number of dozens packed in 1 purchased carton (e.g., 2 for CTN-2 Dozen).",
+        help_text="Auto-filled from Carton Type (e.g., 1 for 1 Dozen Carton, 2 for 2 Dozen Carton).",
     )
     pairs_per_dozen = forms.IntegerField(
         min_value=1,
         initial=PAIRS_PER_DOZEN,
         required=False,
         label="Pairs per Dozen",
-        help_text="Standard wholesale dozen = 12 pairs (1 Carton = Dozens per Carton × Pairs per Dozen).",
+        help_text="Standard: 1 Dozen = 12 Pairs.",
     )
-    carton_stock = forms.IntegerField(min_value=0, required=False, label="Number of Cartons")
-    pairs_stock = forms.IntegerField(min_value=0, required=False, label="Total Pairs")
+    carton_stock = forms.IntegerField(min_value=0, required=False, label="Total Number of Cartons (Qty)")
+    pairs_stock = forms.IntegerField(min_value=0, required=False, label="Total Pairs (Auto)")
 
     class Meta:
         model = Product
@@ -55,9 +70,10 @@ class ProductForm(forms.ModelForm):
             "product_code",
             "style_code",
             "category",
-            "purchase_uom",
+            "carton_type",
             "dozens_per_carton",
             "pairs_per_dozen",
+            "purchase_uom",
             "units_per_degen",
             "gender",
             "image",
@@ -68,8 +84,7 @@ class ProductForm(forms.ModelForm):
             "description": "Product Name / Description",
             "product_code": "Product Code (Optional)",
             "style_code": "Model Number",
-            "purchase_uom": "Purchase Unit (e.g. CTN-2 Dozen)",
-            "units_per_degen": "Pairs per Carton (Auto)",
+            "purchase_uom": "Purchase Unit Label (Auto)",
             "notes": "Notes",
         }
         widgets = {
@@ -87,12 +102,18 @@ class ProductForm(forms.ModelForm):
             if not self.is_bound and not self.initial.get("dozens_per_carton"):
                 ppc = self.initial.get("units_per_degen") or StoreSettings.get_settings().default_pairs_per_carton
                 if ppc and int(ppc) % PAIRS_PER_DOZEN == 0:
-                    self.fields["dozens_per_carton"].initial = int(ppc) // PAIRS_PER_DOZEN
+                    dpc = int(ppc) // PAIRS_PER_DOZEN
+                    self.fields["dozens_per_carton"].initial = dpc
+                    self.fields["carton_type"].initial = str(dpc) if 1 <= dpc <= 6 else "custom"
                     if not self.initial.get("purchase_uom"):
-                        self.fields["purchase_uom"].initial = format_purchase_uom(int(ppc) // PAIRS_PER_DOZEN)
+                        self.fields["purchase_uom"].initial = format_purchase_uom(dpc)
             return
         if self.instance.units_per_degen and self.instance.units_per_degen % PAIRS_PER_DOZEN == 0:
-            self.fields["dozens_per_carton"].initial = self.instance.units_per_degen // PAIRS_PER_DOZEN
+            dpc = self.instance.units_per_degen // PAIRS_PER_DOZEN
+            self.fields["dozens_per_carton"].initial = dpc
+            self.fields["carton_type"].initial = str(dpc) if 1 <= dpc <= 6 else "custom"
+        else:
+            self.fields["carton_type"].initial = "custom"
         variants = list(self.instance.variants.with_stock())
         if len(variants) == 1:
             v = variants[0]
@@ -104,7 +125,14 @@ class ProductForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        carton_type = (cleaned.get("carton_type") or "").strip()
         dpc = cleaned.get("dozens_per_carton")
+        if carton_type.isdigit() and int(carton_type) >= 1 and not dpc:
+            dpc = int(carton_type)
+            cleaned["dozens_per_carton"] = dpc
+        elif carton_type.isdigit() and int(carton_type) >= 1 and carton_type != "custom":
+            dpc = int(carton_type)
+            cleaned["dozens_per_carton"] = dpc
         ppd = int(cleaned.get("pairs_per_dozen") or PAIRS_PER_DOZEN)
         puom = (cleaned.get("purchase_uom") or "").strip()
         ppc = cleaned.get("units_per_degen")
@@ -161,13 +189,14 @@ class ProductCreateForm(ProductForm):
         min_value=0,
         initial=0,
         required=False,
-        label="Number of Cartons",
+        label="Total Number of Cartons (Qty)",
+        help_text="Enter how many boxes/cartons you have (e.g., 10 cartons of 2 Dozen Carton = 20 Dozen / 240 Pairs).",
     )
     opening_pairs = forms.IntegerField(
         min_value=0,
         required=False,
-        label="Total Pairs",
-        help_text="Auto-calculated as Cartons × Dozens per Carton × Pairs per Dozen when left blank.",
+        label="Total Pairs (Auto)",
+        help_text="Auto-calculated as Total Cartons × Dozens per Carton × Pairs per Dozen when left blank.",
     )
 
     def __init__(self, *args, **kwargs):
@@ -179,8 +208,10 @@ class ProductCreateForm(ProductForm):
             self.initial["units_per_degen"] = default_ppc
             self.fields["units_per_degen"].initial = default_ppc
             if default_ppc % PAIRS_PER_DOZEN == 0:
-                self.fields["dozens_per_carton"].initial = default_ppc // PAIRS_PER_DOZEN
-                self.fields["purchase_uom"].initial = format_purchase_uom(default_ppc // PAIRS_PER_DOZEN)
+                dpc = default_ppc // PAIRS_PER_DOZEN
+                self.fields["dozens_per_carton"].initial = dpc
+                self.fields["carton_type"].initial = str(dpc) if 1 <= dpc <= 6 else "custom"
+                self.fields["purchase_uom"].initial = format_purchase_uom(dpc)
 
 
 class ProductVariantForm(forms.ModelForm):

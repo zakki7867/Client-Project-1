@@ -5,7 +5,7 @@
       <tr>
         <th class="px-4 py-3 font-semibold">{% trans "Description" %}</th>
         <th class="px-4 py-3 font-semibold">{% trans "Model Number" %}</th>
-        <th class="px-4 py-3 font-semibold">{% trans "Purchase UOM" %}</th>
+        <th class="px-4 py-3 font-semibold">{% trans "Carton Type" %}</th>
         <th class="px-4 py-3 font-semibold text-right">{% trans "Available Dozen" %}</th>
         <th class="px-4 py-3 font-semibold text-right">{% trans "Available Pairs" %}</th>
         {% if user.is_owner or user.is_manager or user.is_storekeeper %}
@@ -25,8 +25,8 @@
         </td>
         <td class="px-4 py-3 font-mono font-semibold text-slate-800">{{ v.product.style_code|default:v.sku }}</td>
         <td class="px-4 py-3 whitespace-nowrap">
-          <span class="font-medium text-slate-800">{{ v.purchase_uom_display }}</span>
-          <div class="text-[11px] text-slate-400">12 {% trans "pairs/doz" %}</div>
+          <span class="font-medium text-slate-800">{{ v.dozens_per_carton }} {% trans "Dozen Carton" %}</span>
+          <div class="text-[11px] text-slate-400">1 {% trans "Dozen" %} = 12 {% trans "Pairs" %}</div>
         </td>
         <td class="px-4 py-3 text-right font-bold text-slate-900 whitespace-nowrap">
           {{ v.available_dozens }} {% trans "Doz" %}

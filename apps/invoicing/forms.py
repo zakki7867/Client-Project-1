@@ -48,10 +48,23 @@ class InvoiceCreateForm(forms.Form):
     issue_now = forms.BooleanField(initial=True, required=False, label="Issue immediately (deduct stock & generate invoice #)")
 
 
+class VariantChoiceField(forms.ModelChoiceField):
+    """Display product, model, carton type, available cartons/dozens/pairs, and price per dozen."""
+
+    def label_from_instance(self, obj):
+        model_ref = f" [{obj.product.style_code}]" if obj.product.style_code else ""
+        return (
+            f"{obj.product.description}{model_ref} — {obj.purchase_uom_display} (1 Doz = 12 Pairs) "
+            f"| Avail: {obj.available_cartons_equiv} Ctn / {obj.available_dozens} Doz ({obj.current_pairs} Pairs) "
+            f"| KD {obj.wholesale_price}/Doz"
+        )
+
+
 class InvoiceLineForm(forms.Form):
-    variant = forms.ModelChoiceField(
+    variant = VariantChoiceField(
         queryset=ProductVariant.objects.filter(is_active=True, product__status="ACTIVE")
         .select_related("product", "product__category")
+        .with_stock()
         .order_by("product__description", "product__style_code", "sku")
     )
     quantity = forms.IntegerField(min_value=1, label="Dozen Qty", widget=forms.NumberInput(attrs={"min": "1", "placeholder": "1"}))
